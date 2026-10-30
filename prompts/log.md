@@ -55,3 +55,11 @@
 - **产出**：create-next-app 于子目录生成后扁平化至根目录；dev Ready 384ms，GET / 200
 - **决策/验证**：命中。先要命令序列再执行，避免了非空目录报错与嵌套 .git 陷阱；发现实际版本为 Next 16.4.3 且自带 AGENTS.md 要求先读本地文档
 - **结果**：命中
+
+## P-006 · 2026-10-30 18:07 · `f954f73` · 分支 `main` *未提交*
+
+- **目标**：整理 Next.js 16 破坏性变更速查，避免用过期 API 写代码
+- **上下文**：实际版本 16.4.3，训练记忆停留在 15.x；脚手架自带 AGENTS.md 要求先读 node_modules/next/dist/docs
+- **产出**：docs/08-Next16速查.md，243行，19 条差异表 + 7 段可复制代码 + 27 条坑位，均带文档行号溯源
+- **决策/验证**：接受但抽查。revalidateTag 双参、middleware→proxy、params 为 Promise 三条已回查官方文档确认；Tailwind turbopack loader 写法文档未覆盖，已标为需实测
+- **结果**：命中
