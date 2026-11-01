@@ -95,3 +95,11 @@
 - **产出**：新增 lib/types.ts lib/db.ts scripts/seed.mjs app/api/papers/route.ts .env.example seed/papers.json；改写 app/page.tsx；四项验收全过
 - **决策/验证**：命中(一次过验收)。踩坑6个已记入 replay/01：BOM、force-dynamic互斥、.env*误伤、REPLAY默认值、@types/node、arXiv编码
 - **结果**：命中
+
+## P-011 · 2026-11-01 12:13 · `b618ed6` · 分支 `main` *未提交*
+
+- **目标**：写新会话冷启动交接Prompt（完整版+最小版）
+- **上下文**：用户要在本工作区重开对话框；已有中控/切片清单可依赖；需自足到无上下文的AI也能开工
+- **产出**：prompts/P-011-新会话交接.md：最小版一句话+完整版六段合同+自检问句+自行编码模式
+- **决策/验证**：命中。核心判断：好的交接靠文件不靠长Prompt，所以最小版优先，完整版作为中控失效时的兜底
+- **结果**：命中
