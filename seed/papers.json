@@ -1,0 +1,370 @@
+[
+    {
+        "arxivId":  "2610.26729v1",
+        "title":  "PlanarCityLoc: Breaking Silhouette Ambiguity in LoD Aerial Localization via 3D Planes",
+        "abstract":  "Aerial visual localization is crucial for autonomous drone navigation in urban environments where GNSS signals are often degraded. Lightweight textureless Level-of-Detail (LoD) city models provide a geometric map alternative to textured assets. Existing silhouette-based methods rely on image-space alignment, which can leave different camera poses indistinguishable and favor incorrect poses when segmentation errors distort the building outlines. We present PlanarCityLoc, which moves beyond silhouette overlap by leveraging the planar geometry of building facades and roofs. Following geometry-aware initialization, we match image-side planar patches to LoD model planes and use the resulting 3D-to-2D correspondences to refine pose with Perspective-n-Point (PnP). The framework uses off-the-shelf geometry and segmentation models without dataset-specific training or fine-tuning. Experiments on UAVD4L-LoDv2 and Swiss-EPFLv2 achieve state-of-the-art localization recall among the evaluated off-the-shelf LoD-based methods. By grounding image-space alignment in 3D planes, PlanarCityLoc enables more accurate aerial localization with lightweight, textureless city maps.",
+        "published":  "2026-10-19T16:58:14Z",
+        "authors":  [
+                        "Oussema Dhaouadi",
+                        "Shao Jie Hu-Chen",
+                        "Jakob Gollreiter",
+                        "Samir Jusufi",
+                        "Nikolas Rieger",
+                        "Caroline Wendlandt",
+                        "Christian Wender",
+                        "Jingfeng Mao",
+                        "Guangming Wang",
+                        "Zuria Bauer",
+                        "Marc Pollefeys",
+                        "Daniel Cremers",
+                        "Olaf Wysocki"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2610.23795v1",
+        "title":  "Persistent Planar Memory for Video World Models",
+        "abstract":  "Video world models that generate and explore environments at scale need a persistent 3D memory of what they have produced. Plane primitives offer a natural candidate: a compact set of oriented planes captures the dominant structural elements (e.g., walls, floors, facades) of indoor and outdoor scenes, while requiring only 7 parameters per primitive. We present PPMem, a video world model that adopts plane primitives as its persistent 3D memory. PPMem augments a video diffusion transformer with a planar prediction head and a Depth Token Fusion (DTF) module: each autoregressive chunk jointly produces RGB video and planar geometry, which merges into a persistent plane memory that conditions subsequent chunks via rendered depth. The resulting memory is three orders of magnitude more compact than per-pixel point clouds (~100K primitives, 5MB for a full scene), geometrically explicit (metric depth, normals, exportable surfaces), cross-view consistent (jointly predicted by the shared backbone), and adaptive (refined by the merging procedure as generation proceeds). On DL3DV and RealEstate10K, PPMem outperforms prior 3D-grounded world models in video quality while jointly producing metric-scale depth, surface normals, and exportable planar geometry, sustaining coherence across hundreds of frames under large viewpoint changes. Project page: https://hyzcluster.github.io/ppmem.",
+        "published":  "2026-10-16T17:21:54Z",
+        "authors":  [
+                        "Yuze He",
+                        "Bin Tan",
+                        "Zelin Gao",
+                        "Yujun Shen",
+                        "Yong-Jin Liu",
+                        "Nan Xue",
+                        "Yinghao Xu"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2610.04327v2",
+        "title":  "When Satellite and Street Views Disagree: Cross-View Complementarity in Disaster Damage Assessment",
+        "abstract":  "Satellite and street-view imagery see different parts of a damaged building: roofs from above, facades and debris from the ground. Average accuracy hides whether fusion methods use this complementary evidence. We study the conflict cases, the samples on which independently trained single-view models disagree, as a diagnostic subset. On paired collections from the 2025 Eaton wildfire and Hurricanes Ian and Milton, conflicts make up 9.6-33.2% of the test data. Fusion improves conflict accuracy over either view, yet an oracle that selects the correct single view per conflict remains 0.19-0.32 above the best evaluated fusion method. A linear fusion gate over building-visibility features, calibrated confidences, and disagreement recovers part of this headroom where ground photographs are aimed at the building: on Eaton it beats end-to-end fusion by +0.072 conflict accuracy p \u003c 10^-4 and calibrated averaging by +0.051 p = 0.0001; on the panoramic hurricane datasets it is indistinguishable from end-to-end fusion. Cropping panoramas toward the building raises the conflict gain of fusion, whereas random crops of the same size do not. The spatial density of conflicts, computed without labels, correlates with tile-level wildfire damage Spearman r = 0.615, 25 tiles. Conflict cases thus show how much complementary evidence fusion uses, which view it carries under each hazard and capture setting, and where current methods fall short.",
+        "published":  "2026-10-03T06:43:22Z",
+        "authors":  [
+                        "Yifan Yang",
+                        "Lei Zou"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2609.12521v1",
+        "title":  "Aligned Radiometric RGB-Thermal Fusion for UAV Facade Anomaly Screening",
+        "abstract":  "Unmanned aerial vehicle facade inspection can combine red, green, and blue (RGB) imagery with thermal measurements to screen surface and subsurface anomalies. However, geometric discrepancies between the sensors and thermal image rendering can obscure spatial correspondence and weak temperature contrasts. This article presents a sensor-level pipeline comprising per-sensor correction, RGB-to-thermal registration, common-support cropping, and signed local contrast encoding of 16-bit radiometric measurements. The encoding preserves the distinction between locally hotter and colder regions and supplies the fourth input channel of a compact single-stream detector. We introduce M3T, a dataset of 674 paired RGB and radiometric thermal samples from five facade-inspection projects covering eight component and anomaly categories. The median residual registration error is 3.384 pixels, and a controlled-displacement analysis characterizes how the local contrast response changes under controlled displacement. Project-grouped four-fold evaluation yields mean average precision of 0.168 over intersection-over-union thresholds from 0.5 to 0.95, using 28.50 billion floating-point operations per image. A separate single-split ablation shows improved delamination detection over RGB-only and alternative thermal inputs, although aggregate accuracy does not improve over RGB alone. Evaluation on RGBT-Tiny shows mixed performance with rendered thermal imagery. These results characterize the category-specific benefits and limitations of aligned radiometric contrast for compact facade screening.",
+        "published":  "2026-09-11T07:29:20Z",
+        "authors":  [
+                        "Yuan Yang",
+                        "Shulei Li",
+                        "Haobo Liang"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.29992v1",
+        "title":  "SVI2LoD3: Agent-Driven Reconstruction of LoD3 Facade Openings in Semantic 3D City Models from Volunteered Street View Imagery using Large Language and Visual Models",
+        "abstract":  "This paper presents an end-to-end, agent-driven pipeline for the LoD3 reconstruction of facade openings in 3D city models, producing directly usable CityGML-conform outputs. In contrast to existing approaches that rely on supervised semantic segmentation and therefore require large amounts of manually annotated training data, the proposed method employs a zero-shot segmentation strategy. This substantially reduces the annotation effort while still achieving strong performance in our benchmark on the eTRIMS dataset. A further key contribution is the enforcement of correct partonomic hierarchies, thereby producing CityGML-conform LoD3 building models. Beyond the reconstruction pipeline itself, this work also introduces a novel evaluation metric for facade reconstruction, termed Facade Feature Distance (FFD). Unlike conventional metrics such as mIoU or FRDS, which assess similarity primarily through pixel-wise overlap, FFD measures distance in a high-level feature space derived from a vision transformer. In doing so, it captures both semantic correctness and architectural layout, providing a more suitable assessment of facade reconstruction quality. The proposed pipeline and evaluation strategy together offer a practical and scalable contribution toward the automated generation and analysis of semantically enriched 3D city models. The developed code is published at: https://github.com/hcu-cml/citydb-SVI2LoD3-ai.",
+        "published":  "2026-08-30T19:37:01Z",
+        "authors":  [
+                        "Elmehdi Kanna",
+                        "Lukas Arzoumanidis",
+                        "Huynh Duc An Son Nguyen",
+                        "Youness Dehbi"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.29426v1",
+        "title":  "Polis: 3D Self-Supervision at City Scale",
+        "abstract":  "Reliable semantic representations derived from city-scale 3D models are increasingly important for urban analysis, infrastructure monitoring, autonomous systems, and heritage conservation. However, urban scenes of large spatial extent captured through aerial surveying differ substantially from the indoor, object-level, and self-driving LiDAR data used to pretrain most 3D self-supervised models. We introduce Polis, to our knowledge the first application of Sketched Isotropic Gaussian Regularization (SIGReg) as an objective for a native point cloud encoder, and evaluate it through a frozen-feature benchmark spanning fourteen city- and building-scale corpora. Polis combines geometrically matched cosine invariance, SIGReg, and VICReg-style anti-collapse terms with a 12.8k-scene outdoor pretraining mixture and gravity-preserving spatial view sampling. Controlled ablations show that this objective outperforms student--teacher architecture alternatives, as well as Polis versions without anti-collapse terms, on the same representative outdoor corpus. On three pretraining-disjoint city datasets, Polis reaches $23.8\\%$ mean mIoU versus $16.3\\%$ for the next-best encoder under high-capacity frozen probing, and $17.3\\%$ versus $16.1\\%$ at a matched point and voxel budget. The same city-scale lead holds on datasets whose training sets were seen in pretraining. On localized terrestrial captures with fine-grained facade and streetscape labels, the ranking reverses. Our results show that distributionally-regularized joint embedding architectures can be successful on challenging city-scale 3D scenes, and that transfer improves when self-supervision is designed for the capture geometry and spatial context of this domain while also revealing the limits of this specialization.",
+        "published":  "2026-08-29T20:07:51Z",
+        "authors":  [
+                        "Alexander Rusnak",
+                        "Sophia Kovalenko",
+                        "Jingru Wang",
+                        "Ismail Moudden",
+                        "Xiru Wang",
+                        "Frédéric Kaplan"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.23290v1",
+        "title":  "Spotter: Efficient Urban Visual Localization via Geo-Referenced Facade Landmarks in GPS-Degraded Environments",
+        "abstract":  "Accurate visual localization on robotic and wearable platforms remains challenging in dense urban environments. Existing methodologies typically rely on GPS for absolute positioning, yet GPS signals frequently degrade in urban canyons due to multipath propagation. Consequently, standard solutions like visual odometry suffer from unmitigated drift over time, while map-matching techniques struggle to acquire the reliable GPS priors they need, on top of being too computationally heavy for real-time edge execution. To address these limitations, we propose Spotter, a robuts and real-time visual localization framework that uses building facades as a reliable source of global geo-reference, while retaining the capability to integrate GPS signals when available. In an offline stage, Spotter processes Google Street View panoramas by semantically segmenting facades and pairing multi-view stereo depth with cartographic data to build a compact metric database. At runtime, query images are matched via a cascaded retrieval and geometric verification pipeline to recover fine-grained global camera localization. We benchmark Spotter on a newly collected dataset of pedestrian sequences acquired with wearable smart glasses across several districts of Barcelona. Experimental results show that Spotter outperforms odometry-based baselines and achieves localization accuracy comparable to state-of-the-art map-based methods while operating at significantly higher frame rates.",
+        "published":  "2026-08-24T14:15:25Z",
+        "authors":  [
+                        "Antoni Valls",
+                        "Jordi Sanchez-Riera"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.22289v1",
+        "title":  "DECO: Depth-Guided Co-Visibility Reasoning for Low-Altitude UAV Visual Localization",
+        "abstract":  "Unmanned aerial vehicles (UAVs) increasingly require robust visual localization in GNSS-denied environments. A common solution estimates UAV poses by matching keypoints between UAV images and geo-tagged orthographic reference maps derived from satellite or aerial imagery, followed by Perspective-\\(n\\)-Point (PnP) pose solving. However, such reference maps mainly record top-down surfaces such as roofs and ground planes, while vertical structures such as facades and walls are often compressed or missing. Consequently, many visually distinctive keypoints in low-altitude UAV images have no valid counterparts in the reference map, leading to redundant matches and inaccurate pose estimation. To address this issue, we propose DECO, a DEpth-guided CO-visibility reasoning framework for low-altitude UAV visual localization. DECO uses monocular depth priors to infer local surface geometry and estimate co-visible regions between UAV images and the reference map. Based on this prior, a Geometry-Saliency Coupled Co-visibility Score is introduced to jointly consider geometric co-visibility and detector saliency for keypoint ranking. In this way, DECO retains keypoints that are both visually distinctive and geometrically co-visible, improving feature matching and PnP-based pose estimation. Extensive experiments demonstrate that DECO achieves superior localization performance and can be integrated with different depth models, feature detectors, and matchers. The source code will be available at https://github.com/UAV-AVL/DECO.",
+        "published":  "2026-08-23T08:28:14Z",
+        "authors":  [
+                        "Yibin Ye",
+                        "Xichao Teng",
+                        "Shuo Chen",
+                        "Xiaokai Song",
+                        "Dongdong Guan",
+                        "Qifeng Yu",
+                        "Zhang Li"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.14136v1",
+        "title":  "HiCo-GS: Hierarchical Context Aggregation and Geometric Consistency for Octree Gaussian Splatting",
+        "abstract":  "Octree-based anchor Gaussian Splatting has emerged as a scalable representation for city-scale novel view synthesis, where multi-level anchors adaptively capture scene content from coarse building structures to fine architectural details. However, we identify a fundamental limitation in existing methods: cross-level feature isolation, where each level\u0027s anchor features are optimized independently with no inter-level communication, causing color drift on building facades and over-smoothing in textured regions. We present HiCo-GS, a high-fidelity reconstruction framework with two complementary modules. Cross-Level Context Aggregation (CLCA) enables bidirectional hierarchical prior injection by leveraging the octree\u0027s spatial containment structure to aggregate per-level context vectors into parent-self-child triplets, fused via a lightweight MLP with residual connection. Coarse-level structural priors flow down to inform fine-level anchors, while fine-level detail statistics feed back to prevent over-smoothing, at negligible computational overhead. Depth-Normal Geometric Consistency (DNGC) regularization enforces agreement between rendered normals and depth-derived normals through an alpha-weighted consistency loss, complemented by edge-aware smoothness losses with progressive warmup that exploit the strong planar priors ubiquitous in urban geometry to suppress floating artifacts. We further introduce the China-Pagoda dataset comprising 8 ancient Chinese pagodas with over 1,200 images each, featuring dense ornamental carvings, curved multi-layer eaves, and repetitive fine-grained textures. Extensive experiments on Mill19, UrbanScene3D, MatrixCity, and China-Pagoda demonstrate that HiCo-GS achieves state-of-the-art rendering quality and substantially cleaner geometry across real-world and synthetic urban benchmarks.Code: https://github.com/WZ-CS/HiCo-GS.",
+        "published":  "2026-08-14T09:41:58Z",
+        "authors":  [
+                        "Wei Zhang",
+                        "Shengkai Yu",
+                        "Shiqiang Gong",
+                        "Qi Zhang",
+                        "Qiang Li",
+                        "Qi Wang"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2608.00473v1",
+        "title":  "CrossProjection: Geometric Grounding Beyond Viewpoint Change in Architectural Drawings",
+        "abstract":  "Architectural drawings violate the usual assumption behind multi-view reasoning: plans and sections are cuts, while elevations are facade projections, so corresponding components change appearance in ways camera motion cannot explain. We introduce CrossProjection, an anchor-grounded diagnostic of whether vision-language models preserve component identity and externalize geometry across heterogeneous architectural views. It evaluates Matching, Registration, and Geometric Grounding through categorical judgments, candidate selection, and free point, line, and region localization. Across 23 real drawing sets and 1,954 categorical conditions per model, GPT-5.5 scores 82.4%, Qwen3-VL-32B-Instruct 62.2%, and GLM-4.5V 57.2%. A matched 200-target study crosses natural and vector-text-suppressed drawings with closed-candidate and free-geometry outputs. Candidate-supported performance is often higher, but free localization remains fragile: on natural drawings, point/region PCK@.05 is 54-76% for GPT, 8-10% for Qwen, and 14-36% for GLM; line endpoint PCK@.05 is 22%, 4%, and 0%. A coordinate grid recovers some GPT point/region precision but not lines. Three architecture-trained participants reach 87.3-93.3% categorical accuracy and 76-92% GT-region hit, supporting task feasibility rather than a population-level human ceiling. Because the categorical families do not form a same-item Matching-Registration contrast and interface controls alter multiple burdens, we avoid mechanistic claims. The supported conclusion is narrower: closed-choice or marked-element success does not entail reliable explicit geometric grounding. For drawing-guided CAD/BIM systems, categorical correctness should not be treated as evidence of candidate-free spatial reliability. Reusable on-sheet anchors, fixed-denominator scoring, and hash-locked artifacts establish an audit trail for this gap.",
+        "published":  "2026-08-01T06:51:38Z",
+        "authors":  [
+                        "Kaho Li",
+                        "Pengyu Zeng",
+                        "Yuqin Dai",
+                        "Jun Yin",
+                        "Tianjing Feng",
+                        "Shuai Lu"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2607.25362v1",
+        "title":  "PanoLess: Environment Reconstruction from Partial Reflective Views",
+        "abstract":  "Reflections from shiny objects and glass facades naturally extend the field of view of a camera, capturing the surrounding environment without the need to pan the camera or acquire a full panorama. We propose PanoLess, a Gaussian-splat-based framework that reconstructs the surrounding environment as a distant illumination map from images captured on only one side of a reflective surface. PanoLess leverages surface-aligned 2D Gaussian splats with deferred shading to recover accurate per-pixel normals and reflection cues, which are fused into a neural cubemap representation of the environment. In addition, PanoLess produces a visibility map that explicitly denotes which regions of the environment are supported by the partial reflective observations. Unlike existing inverse-rendering and reflection-aware Gaussian-splatting approaches, which typically require full 360-degree coverage and struggle under incomplete views, PanoLess enables consistent, physically grounded illumination estimation from partial-view input. We show that PanoLess achieves high-fidelity and geometrically consistent environment reconstruction, outperforming reflection-aware baselines on a new custom synthetic benchmark and publicly available datasets, and demonstrating generalization to real-world reflective captures.",
+        "published":  "2026-07-28T07:13:11Z",
+        "authors":  [
+                        "Ahitagni Das",
+                        "Ashok Veeraraghavan",
+                        "Vivek Boominathan"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2607.03872v1",
+        "title":  "SharpSplat: Edge-Regularized 3D Gaussian Splatting for High Fidelity Urban Building Reconstruction from UAV images",
+        "abstract":  "Reconstructing high-fidelity 3D building models from UAV imagery is essential for large-scale digital twin development. However, existing 3D Gaussian Splatting (3DGS) techniques often struggle with building facades, failing to capture sharp geometric transitions. To address this, we propose a semantic edge regularization framework that supervises 3DGS to produce crisp architectural boundaries. Our method leverages SAM 3 to generate precise building masks, from which we extract architecturally significant edges. During training, we align rendered image gradients with these extracted edges, forcing the Gaussians to converge into sharp structural geometries. Evaluations across campus environments, dense urban centers, and custom residential datasets demonstrate significant improvements in edge fidelity without requiring architectural modifications to the 3DGS pipeline. Our approach proves robust across diverse building types, roof geometries, and urban densities.",
+        "published":  "2026-07-04T13:31:22Z",
+        "authors":  [
+                        "Porus Vaid",
+                        "Shivam Chopra",
+                        "Vaibhav Kumar"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2607.02018v1",
+        "title":  "UnderOneFacade: Worldwide Facade Semantic Segmentation Benchmark Dataset",
+        "abstract":  "Globally consistent semantic digital twins require centimeter-accurate and geographically transferable 3D facade segmentation. However, progress in facade parsing is limited by the lack of large-scale, standardized benchmarks for evaluating cross-domain generalization. Existing datasets are geographically narrow, semantically inconsistent, or insufficiently precise. We introduce UnderOneFacade, the largest cross-country and cross-continent 3D facade benchmark to date, comprising centimeter-accurate point clouds with hierarchical, harmonized, and architecturally grounded semantic labels totaling 2.7 billion annotated points. Through a systematic evaluation of representative point-, graph- and transformer-based architectures, we show that current methods struggle to recognize fine-grained architectural elements and degrade significantly across geographic domains, with the best models achieving only up to 33 IoU on the fine-grained LoFG3 benchmark. By combining geometric precision with standardized semantics at unprecedented scale, UnderOneFacade establishes a rigorous benchmark for developing robust and transferable 3D segmentation models. The dataset, evaluation scripts, and pretrained models will be released upon publication.",
+        "published":  "2026-07-02T10:50:01Z",
+        "authors":  [
+                        "Yi Wang",
+                        "Fan Wang",
+                        "Prabin Gyawali",
+                        "Ziyang Xu",
+                        "Anna Klimkowska",
+                        "Yixiong Jing",
+                        "Wanru Yang",
+                        "Filip Biljecki",
+                        "Christoph Holst",
+                        "Benjamin Busam",
+                        "Brian Sheil",
+                        "Olaf Wysocki"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2606.31680v1",
+        "title":  "ShellMaker: Language-Guided Exterior Completion under Structural Constraints",
+        "abstract":  "Despite advances in indoor scene generation, synthesizing coherent building exteriors consistent with generated interiors remains largely unexplored. Existing methods can generate floor plans and wall layouts but typically stop at a structural shell, lacking stylistically consistent facades and roofs. Completing these exteriors is challenging because the footprint, wall geometry, and opening semantics must remain fixed-constraints that unconstrained generative models often violate. We introduce ShellMaker, a language-guided exterior completion framework that operates under these structural constraints. Given a building scaffold and a text style prompt, ShellMaker generates a complete exterior mesh with PBR materials by combining parametric roof generation, LLM-based part-aware prompt refinement, joint wall-roof material retrieval, and geometry-aware assembly. Operating on a format agnostic scaffold representation, ShellMaker generalizes to indoor generators, CityGML, and CAD inputs, while maintaining structural consistency and improving architectural coherence over retrieval and unconstrained generative baselines. The project page is available at https://ruiqixu37.github.io/ShellMaker_web/",
+        "published":  "2026-06-30T13:56:48Z",
+        "authors":  [
+                        "Ruiqi Xu",
+                        "Daniel Aliaga"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2606.30014v1",
+        "title":  "Shell-Supervised Gaussian Splatting for Urban Real-to-Sim Reconstruction",
+        "abstract":  "Real-to-sim reconstruction for embodied AI requires geometry that is useful for collision reasoning, navigation, and agent-environment interaction, not only photorealistic novel-view synthesis. However, close-range urban facades are difficult for video-to-3D reconstruction: glass, reflections, repeated windows, and weak texture can produce visually plausible renderings with unstable surface geometry. We introduce shell-supervised Gaussian Splatting, a reconstruction-stage framework that uses an external facade structural shell as lightweight geometric supervision for video-driven Gaussian reconstruction. The method aligns an exterior shell to the video reconstruction frame, renders per-view depth, camera-space normal, and valid-mask maps, and applies these cues through mask-gated losses during Gaussian optimization. This design preserves RGB-driven appearance while regularizing only visible shell-supported facade regions. Experiments on anonymized close-range urban facade scenes show improved facade orientation and visible-surface point-cloud consistency over photo-only, monocular-cue, and surface-oriented Gaussian baselines, while maintaining comparable held-out rendering quality.",
+        "published":  "2026-06-29T09:19:24Z",
+        "authors":  [
+                        "Yuan Yang",
+                        "Peijun Lu",
+                        "Fangzhou Lu",
+                        "Sai Fan",
+                        "Siqi Yan",
+                        "Chenyuan Zhang",
+                        "Haobo Liang",
+                        "Yichen Wang"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2606.28826v1",
+        "title":  "RefGlass-GS: A UAV-Enabled Fusion Framework for Photorealistic, Semantic and Interactive Digitization of Reflective Glass Facades via Gaussian Splatting",
+        "abstract":  "Existing digitization of buildings with reflective glass facades suffers from geometric reconstruction distortion, unrealistic view-dependent texture rendering, and difficulties in object-based semantic enhancement. Therefore, we propose RefGlass-GS, a fusion framework that enables end-to-end UAV-based photorealistic, semantic, and interactive digitization of reflective glass facades. The contributions include: (1) proposing an individual glass panel segmentation method based on maximum a posteriori estimation with structural regularities, robust to severe reflection and background interference; (2) formulating a UAV viewpoint planning optimization function that maximizes the coverage of view-dependent appearance for sufficient data capture; (3) developing an optimized Gaussian Splatting framework with a Reflection MLP, a novel deferred shading function, and two enhanced regularization terms for effective modeling of high-frequency near-field reflections; (4) introducing a standardized data organization paradigm for structuring GS-based representations into object-based models, facilitating interactive facility management on digital twin platforms. Experiments on real-world reflective glass facade scenes validate the effectiveness and superiority of the proposed method. Specifically, the glass panel segmentation achieves an improvement of 0.1927 in mIoU over SOTA methods, and only our method enables instance-level panel extraction. The UAV view planning improves novel view synthesis for reflective facades by 13.15 dB in PSNR compared to commercially used nap-of-the-object planning methods. The RefGlass-GS modeling outperforms SOTA Gaussian Splatting approaches for reflective scenes with an average improvement of 5.08 dB in PSNR.",
+        "published":  "2026-06-27T09:21:52Z",
+        "authors":  [
+                        "Zhenyu Liang",
+                        "Xiao Zhang",
+                        "Boyu Wang",
+                        "Zhaolun Liang",
+                        "Ang Li",
+                        "Jeff Chak Fu Chan",
+                        "Mingzhu Wang",
+                        "Jack C. P. Cheng"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2606.27223v3",
+        "title":  "SatSplatDiff: Geometry-preserving generative refinement for high-fidelity satellite Gaussian Splatting",
+        "abstract":  "Gaussian Splatting has been recently explored for satellite 3D reconstruction, demonstrating flexibility and efficiency in representing radiometrically diverse satellite scenes. However, the limited top viewpoint of satellite imagery results in insufficient supervision on building facades, leaving surface holes and degraded visual fidelity. Generative refinement, which leverages pretrained generative priors to iteratively refine and update the rendered images used as supervision targets, has recently been investigated to improve the visual fidelity of Gaussian-rendered images. However, since these models refine each view independently, the resulting images can generate hallucinations and break photo-consistency, leading to geometric degradation. To address these limitations, we propose SatSplatDiff, which aims to minimize geometric degradation prevalent in generative refinement. Building on photogrammetric DSM initialization and 2DGS-based shadow casting established in our prior work SatSplat, we first introduce monocular depth supervision and multi-scale geometric refinement to establish a geometrically accurate and well-regularized surface representation. We then apply shadow-guided generative refinement, where geometrically calculated shadow maps guide the Gaussians to maintain consistency with the underlying geometry, improving visual fidelity while reducing geometric degradation. Extensive evaluations on the IARPA2016 and DFC2019 datasets demonstrate state-of-the-art performance, reducing geometric MAE by up to 18% and improving visual fidelity (FID-CLIP) by 28-45% over existing baselines. Our method delivers up to 5x resolution enhancement with minimal hallucination and sensor-consistent appearance, demonstrating seamless cross-tile consistency and strong scalability for large-scale reconstruction. Source code is available at https://github.com/GDAOSU/SatSplatDiff",
+        "published":  "2026-06-25T16:12:36Z",
+        "authors":  [
+                        "Jiyong Kim",
+                        "Shuang Song",
+                        "Rongjun Qin"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2606.15287v1",
+        "title":  "G2IA: Geometry-Guided Instance-Aware Retrieval and Refinement for Cross-Modal Place Recognition",
+        "abstract":  "Cross-modal place recognition (CMPR) enables camera-only robots to localize against pre-built LiDAR maps in autonomous navigation scenarios. This image-to-point-cloud setting is challenged by two coupled ambiguities: the modality gap between perspective RGB appearance and sparse metric geometry, and perceptual aliasing among urban places with similar roads, facades, intersections, and object arrangements. Instead of treating CMPR as a single global descriptor matching problem, we argue that reliable retrieval requires both geometry-aware representation alignment and fine-grained candidate verification. In this paper, we propose G2IA, a geometry-guided instance-aware framework for image-to-point-cloud place recognition. In the retrieval stage, visual geometry priors from VGGT and instance features are integrated to construct place descriptors that are more compatible with LiDAR-derived map representations. In the refinement stage, the retrieved candidates are re-ranked by explicitly verifying whether local instance shapes and their relative spatial layouts are consistent across modalities. Experiments on public benchmarks demonstrate that G2IA consistently improves image-to-point-cloud place recognition under different localization thresholds, and exhibits strong cross-dataset generalization.",
+        "published":  "2026-06-13T12:53:52Z",
+        "authors":  [
+                        "Xianyun Jiao",
+                        "Jingyi Xu",
+                        "Zhongmiao Yan",
+                        "Xieyuanli Chen",
+                        "Ling Pei"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2605.31534v1",
+        "title":  "Feature-Optimized Vision for Adaptive 3D Scene Reconstruction",
+        "abstract":  "Three-dimensional scene reconstruction depends on local image evidence that is both visually discriminative and geometrically useful. Fixed feature thresholds and uniform feature budgets are easy to deploy, but they can waste computation on repeated texture, low-parallax regions, or unstable points. This paper proposes an adaptive feature-optimized vision front end for 3D reconstruction. The method scores candidate features by texture, repeatability, distinctiveness, expected triangulation angle, and spatial coverage, then allocates a per-view feature budget to maximize useful tracks under a fixed reconstruction pipeline. A small synthetic multi-view prototype evaluates four selection policies across corridor, facade, object-table, and cluttered scenes. Compared with random, texture-only, and uniform-grid baselines, the adaptive policy obtains the best quality-aware completeness and the lowest aggregate reconstruction RMSE while preserving broad image coverage. The result is not a replacement for modern learned matching or neural reconstruction systems; it is a modular front-end policy that can make classical and learned 3D pipelines more deliberate about which visual evidence they spend compute on.",
+        "published":  "2026-05-29T16:49:27Z",
+        "authors":  [
+                        "Eric Liang"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    },
+    {
+        "arxivId":  "2605.19949v1",
+        "title":  "Feed-Forward Gaussian Splatting from Sparse Aerial Views",
+        "abstract":  "Reconstructing large-scale urban scenes from sparse aerial views is a crucial yet challenging task. Due to biased top-down and shallow-oblique camera poses, sparse aerial captures exhibit strong evidence imbalance: roofs and open regions are repeatedly observed, while facades, distant buildings, and occluded structures receive little multi-view support. Existing feed-forward 3D Gaussian Splatting methods directly regress a deterministic representation from sparse inputs, but this often leads to ghosting, melted facades, and stretched textures. Recent pseudo-view and video-based generative reconstruction methods use additional supervision or generative priors. However, they often lack a clear separation between observed geometry and prior-driven content, which can lead to plausible but inconsistent structures. We propose AnyCity, an observation-grounded generative reconstruction framework for sparse aerial urban scenes. AnyCity first predicts an observation-supported geometry latent to anchor reliable structures, and then uses scaffold-conditioned aerial completion tokens to predict a gated residual update for weakly constrained content before Gaussian decoding. During training, dense-to-sparse distillation transfers structural cues from dense-view reconstruction, while an aerial-adapted video diffusion prior provides fine-grained urban appearance cues through gated token conditioning. Observation-preserving objectives keep the refined representation consistent with input-supported geometry. At inference time, AnyCity reconstructs the final 3D Gaussian scene from sparse aerial views in a single feed-forward pass, achieving coherent urban novel-view synthesis with second-level inference. Experiments on synthetic, aerial-domain, UAV-textured, and real-world scenes show consistent improvements over feed-forward baselines.",
+        "published":  "2026-05-19T15:04:34Z",
+        "authors":  [
+                        "Dongli Wu",
+                        "Zhuoxiao Li",
+                        "Tongyan Hua",
+                        "Yinrui Ren",
+                        "Xiaobao Wei",
+                        "Rongjun Qin",
+                        "Wufan Zhao"
+                    ],
+        "status":  "inbox",
+        "source":  "arxiv",
+        "venue":  null,
+        "citedBy":  null,
+        "relevance":  null
+    }
+]

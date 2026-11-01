@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 .next/
 dist/
 build/
@@ -43,3 +43,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# PaperDaily
+/data/
+# 种子数据必须提交，否则评委 clone 下来是空库（docs/11 第六节）
+!seed/*.json
+!seed/*.db
+# .env* 会连 .env.example 一起忽略，必须显式放行
+!.env.example

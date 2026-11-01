@@ -87,3 +87,11 @@
 - **产出**：新增docs/11-可复现架构.md；存储由better-sqlite3改为node:sqlite(实测Node24内置可用)；切片与中控同步
 - **决策/验证**：接受。关键修正：补齐此前遗漏的第三种复现物——演进脚本replay/，它才是过程级25%的主体；REPLAY模式明确标注角标不做假承诺
 - **结果**：命中
+
+## P-010 · 2026-11-01 11:58 · `f53bc2a` · 分支 `main` *未提交*
+
+- **目标**：S1 数据地基：node:sqlite + 20篇真实arXiv种子 + 总览页
+- **上下文**：Next16.4.3 cacheComponents已开；@types/node需升24；arXiv需重试；用户要求先看全部子项目
+- **产出**：新增 lib/types.ts lib/db.ts scripts/seed.mjs app/api/papers/route.ts .env.example seed/papers.json；改写 app/page.tsx；四项验收全过
+- **决策/验证**：命中(一次过验收)。踩坑6个已记入 replay/01：BOM、force-dynamic互斥、.env*误伤、REPLAY默认值、@types/node、arXiv编码
+- **结果**：命中
