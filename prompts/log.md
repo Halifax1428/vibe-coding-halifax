@@ -151,3 +151,11 @@
 - **产出**：lib/llm.ts(唯一入口,三路径)、api/score、useMode、ModeSwitch、ScorePanel；无Key降级、二次命中缓存差值0、chat/completions仅一处
 - **决策/验证**：命中。关键取舍：LIVE无Key时降级而非报错，保证评委断网可演示；模式存 localStorage 随请求下发
 - **结果**：命中
+
+## P-018 · 2026-11-03 20:20 · `2576ab7` · 分支 `main` *未提交*
+
+- **目标**：补齐 S3 抓取/S7 补全/S6 画像/S10 看板
+- **上下文**：需支持实时与离线双路径；画像须避开泛学术词与点云；arXiv 需存快照供离线重放
+- **产出**：lib/arxiv.ts lib/text.ts lib/openalex.ts + 4 组 API + /profile 页 + 首页看板；实时抓取40篇、离线快照重放0新增、补全3/3
+- **决策/验证**：接受。修正画像提炼：改用领域词表而非全文词频，避免 candidate/geometry/point 这类噪声
+- **结果**：命中

@@ -62,6 +62,13 @@ CREATE TABLE IF NOT EXISTS status_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_status_log_paper ON status_log(paper_id);
+
+CREATE TABLE IF NOT EXISTS profile (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  tags       TEXT NOT NULL,
+  origin     TEXT NOT NULL DEFAULT 'derived',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 declare global {
