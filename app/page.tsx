@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 interface Paper {
@@ -81,6 +82,28 @@ export default function Home() {
             你的领域一周只来 2 篇论文，但你积压了 87 篇没读。三轮折半，告诉你今天该读哪 5 篇。
           </p>
         </div>
+        {data && (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/halving"
+              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            >
+              开始折半筛选
+            </Link>
+            <Link
+              href="/papers"
+              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              全部论文
+            </Link>
+            <Link
+              href="/knowledge"
+              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              知识库
+            </Link>
+          </div>
+        )}
         {data && (
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${
