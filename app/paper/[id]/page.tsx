@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ScorePanel } from "@/components/ScorePanel";
 import { getDb } from "@/lib/db";
 
 interface Row {
@@ -86,6 +87,8 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
           <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">摘要</h2>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-zinc-300">{row.abstract}</p>
         </section>
+
+        <ScorePanel paperId={row.id} />
 
         <footer className="mt-10 border-t border-zinc-800 pt-4">
           <a
