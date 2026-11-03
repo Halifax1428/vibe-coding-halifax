@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS decisions (
   eliminated TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS status_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  paper_id   INTEGER NOT NULL,
+  from_status TEXT,
+  to_status  TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_status_log_paper ON status_log(paper_id);
 `;
 
 declare global {
@@ -61,15 +70,17 @@ declare global {
 }
 
 export function getDb(): DatabaseSync {
-  if (globalThis.__paperdailyDb) return globalThis.__paperdailyDb;
-
-  mkdirSync(dirname(DB_PATH), { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec(SCHEMA);
-
-  globalThis.__paperdailyDb = db;
-  return db;
+  if (!globalThis.__paperdailyDb) {
+    mkdirSync(dirname(DB_PATH), { recursive: true });
+    const db = new DatabaseSync(DB_PATH);
+    db.exec("PRAGMA journal_mode = WAL;");
+    globalThis.__paperdailyDb = db;
+  }
+  // 每次取连接都跑一遍建表语句：
+  // 1) 幂等（IF NOT EXISTS）；2) 解决"旧库文件缺少新表"的问题——
+  //    开发中加表后不重启进程也能生效，评委用旧 db 也不会 500。
+  globalThis.__paperdailyDb.exec(SCHEMA);
+  return globalThis.__paperdailyDb;
 }
 
 /** 演示模式：默认 REPLAY（离线）。只有显式 DEMO_MODE=0 才是 LIVE。
