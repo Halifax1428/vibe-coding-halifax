@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { ModeSwitch } from "@/components/ModeSwitch";
+import { useMode } from "@/lib/useMode";
 
 interface Paper {
   id: number;
@@ -37,6 +39,63 @@ export default function PapersPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState("");
+  const [mode] = useMode();
+  const [fetching, setFetching] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  async function refresh() {
+    if (fetching) return;
+    setFetching(true);
+    try {
+      const res = await fetch("/api/fetch-arxiv", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setToast(
+        body.added > 0
+          ? `新增 ${body.added} 篇（共 ${body.total} 篇，来源：${body.source === "live" ? "Live" : "快照"}）`
+          : `没有新论文（共 ${body.total} 篇）`,
+      );
+      const listRes = await fetch("/api/papers");
+      const listBody = await listRes.json();
+      if (listRes.ok) setData(listBody);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFetching(false);
+    }
+  }
+
+  async function enrich() {
+    if (fetching) return;
+    setFetching(true);
+    try {
+      const res = await fetch("/api/enrich", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode, limit: 8 }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setToast(body.note ?? `已补全 ${body.updated}/${body.checked} 篇`);
+      const listRes = await fetch("/api/papers");
+      const listBody = await listRes.json();
+      if (listRes.ok) setData(listBody);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFetching(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   useEffect(() => {
     let alive = true;
@@ -86,13 +145,25 @@ export default function PapersPage() {
             {loading ? "读取中…" : error ? "读取失败" : `共 ${data?.count ?? 0} 篇，来自 arXiv`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-        >
-          刷新
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ModeSwitch compact />
+          <button
+            type="button"
+            onClick={() => void enrich()}
+            disabled={fetching}
+            className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+          >
+            补全 venue
+          </button>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={fetching}
+            className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          >
+            {fetching ? "抓取中…" : "刷新"}
+          </button>
+        </div>
       </header>
 
       <div className="mt-4">
@@ -160,6 +231,11 @@ export default function PapersPage() {
             </li>
           ))}
         </ul>
+      )}
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white shadow-lg">
+          {toast}
+        </div>
       )}
     </main>
   );

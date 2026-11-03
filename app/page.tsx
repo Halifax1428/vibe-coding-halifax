@@ -19,17 +19,25 @@ interface ApiData {
   papers: Paper[];
 }
 
+interface Dash {
+  todayNew: number;
+  backlog: number;
+  kept: number;
+  total: number;
+  suggested: { id: number; arxivId: string; title: string; relevance: number | null }[];
+}
+
 const SLICES = [
   { id: "S1", name: "数据地基：Paper 类型 + node:sqlite + 种子数据", hours: 3, status: "done" },
-  { id: "S2", name: "列表页 + 详情页", hours: 3, status: "todo" },
-  { id: "S3", name: "抓 arXiv 入库（inbox）", hours: 5, status: "todo" },
-  { id: "S4", name: "LLM 统一封装 + 单篇相关性打分", hours: 5, status: "todo" },
-  { id: "S5", name: "折半筛选（80/20 分组 + 可撤销）", hours: 8, status: "todo" },
-  { id: "S6", name: "偏好画像（从决策历史提炼，可编辑）", hours: 5, status: "todo" },
-  { id: "S7", name: "OpenAlex 权威补全", hours: 3, status: "optional" },
-  { id: "S8", name: "状态机 + 知识库", hours: 5, status: "todo" },
-  { id: "S9", name: "导出（JSON / Markdown）", hours: 3, status: "todo" },
-  { id: "S10", name: "今日看板（新增 / 积压 / 建议）", hours: 3, status: "optional" },
+  { id: "S2", name: "列表页 + 详情页", hours: 3, status: "done" },
+  { id: "S3", name: "抓 arXiv 入库（inbox）", hours: 5, status: "done" },
+  { id: "S4", name: "LLM 统一封装 + 双模式打分", hours: 5, status: "done" },
+  { id: "S5", name: "折半筛选（80/20 分组 + 可撤销）", hours: 8, status: "done" },
+  { id: "S6", name: "偏好画像（从决策历史提炼，可编辑）", hours: 5, status: "done" },
+  { id: "S7", name: "OpenAlex 权威补全", hours: 3, status: "done" },
+  { id: "S8", name: "状态机 + 知识库", hours: 5, status: "done" },
+  { id: "S9", name: "导出（JSON / Markdown）", hours: 3, status: "done" },
+  { id: "S10", name: "今日看板（新增 / 积压 / 建议）", hours: 3, status: "done" },
   { id: "S11", name: "定时刷新（V1.5）", hours: 4, status: "optional" },
 ] as const;
 
@@ -49,8 +57,22 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function Home() {
   const [data, setData] = useState<ApiData | null>(null);
+  const [dash, setDash] = useState<Dash | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/dashboard")
+      .then((r) => r.json())
+      .then((b: Dash) => {
+        if (alive && !("error" in b)) setDash(b);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -106,6 +128,12 @@ export default function Home() {
             >
               知识库
             </Link>
+            <Link
+              href="/profile"
+              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              偏好画像
+            </Link>
           </div>
         )}
         {data && (
@@ -141,6 +169,49 @@ export default function Home() {
           <p className="mt-3 animate-pulse text-sm text-zinc-500">正在读取本地数据库…</p>
         )}
       </section>
+
+      {/* 今日看板 */}
+      {dash && (
+        <section className="mt-10">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">今日</h2>
+            <span className="text-xs text-zinc-600">
+              积压 {dash.backlog} 篇 · 已入库 {dash.kept} 篇
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Stat label="今日新增" value={String(dash.todayNew)} />
+            <Stat label="待读积压" value={String(dash.backlog)} />
+            <Stat label="已入库" value={String(dash.kept)} />
+          </div>
+
+          {dash.suggested.length > 0 && (
+            <>
+              <h3 className="mt-6 text-xs font-medium uppercase tracking-wider text-zinc-500">
+                今日建议读这 {dash.suggested.length} 篇
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {dash.suggested.map((p) => (
+                  <li
+                    key={p.id}
+                    className="flex items-center gap-3 rounded-lg bg-zinc-900/40 px-4 py-2.5 ring-1 ring-zinc-800/70 transition-colors hover:bg-zinc-800/60"
+                  >
+                    <Link
+                      href={`/paper/${p.id}`}
+                      className="line-clamp-2 flex-1 text-sm text-zinc-200 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    >
+                      {p.title}
+                    </Link>
+                    <span className="shrink-0 font-mono text-xs text-zinc-500">
+                      {p.relevance ?? "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="mt-10">
         <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">
