@@ -159,3 +159,11 @@
 - **产出**：lib/arxiv.ts lib/text.ts lib/openalex.ts + 4 组 API + /profile 页 + 首页看板；实时抓取40篇、离线快照重放0新增、补全3/3
 - **决策/验证**：接受。修正画像提炼：改用领域词表而非全文词频，避免 candidate/geometry/point 这类噪声
 - **结果**：命中
+
+## P-019 · 2026-11-03 20:26 · `2a99f9c` · 分支 `main` *未提交*
+
+- **目标**：接通真实 Key 并修正 provider 配置
+- **上下文**：用户Key来自硅基流动但配了 deepseek 官方 base；/models 全部200无法判归属
+- **产出**：.env base 改为 api.siliconflow.cn/v1；live 打分成功(66/58，中文理由合理)；/models 判别法证伪
+- **决策/验证**：接受。关键教训：base URL 与模型名必须同源；不能用 /models 判断 Key 归属，要用一次真实 chat/completions
+- **结果**：命中
