@@ -143,3 +143,11 @@
 - **产出**：lib/halving.ts、api/halving、/halving、status API、/knowledge、api/export；端到端验证通过
 - **决策/验证**：接受。发现并修复两个真实缺陷：旧连接不重建表导致 no such table、notFound 在 Suspense 内触发导致 200
 - **结果**：命中
+
+## P-017 · 2026-11-03 18:57 · `f90e5c7` · 分支 `main` *未提交*
+
+- **目标**：S4 LLM 统一封装与双模式打分（实时/离线界面可切）
+- **上下文**：用户有Key但要求断网与有Key两种方式在界面可选；评委无Key也必须能跑；缓存需支撑回放
+- **产出**：lib/llm.ts(唯一入口,三路径)、api/score、useMode、ModeSwitch、ScorePanel；无Key降级、二次命中缓存差值0、chat/completions仅一处
+- **决策/验证**：命中。关键取舍：LIVE无Key时降级而非报错，保证评委断网可演示；模式存 localStorage 随请求下发
+- **结果**：命中
