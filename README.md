@@ -222,7 +222,7 @@ seed/papers.json     20 篇真实 arXiv 论文快照（随仓库提交）
 replay/              演进脚本：每个模块的合同、产出、验证、踩坑
 prompts/log.md       每次 Prompt 的摘要索引
 docs/                选题、评分权重、可复现架构、指挥手册等
-data/paperdaily.db   本地数据库（gitignore，由 seed 生成）
+data/paperdaily.db   本地数据库（gitignore，由 seed 生成；文件名沿用旧代号，内部标识不改以兼容已有数据）
 ```
 
 ---
