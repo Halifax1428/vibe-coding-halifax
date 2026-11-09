@@ -91,7 +91,7 @@ export default function KnowledgePage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `paperdaily-${new Date().toISOString().slice(0, 10)}.${format}`;
+      a.download = `haizhou-${new Date().toISOString().slice(0, 10)}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
       setToast(`已导出 ${selected.size} 篇（${format.toUpperCase()}）`);

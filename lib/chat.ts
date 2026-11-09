@@ -49,7 +49,7 @@ function buildPrompt(messages: { role: string; content: string }[], stats: Recor
     .join("\n");
 
   return [
-    "你是 PaperDaily 的界面助手。PaperDaily 是一个论文筛选工具：抓取 arXiv 论文，三轮折半收敛到几篇，人工确认后入知识库，可导出。",
+    "你是 海洲 的界面助手。海洲 是一个论文筛选工具：抓取 arXiv 论文，三轮折半收敛到几篇，人工确认后入知识库，可导出。",
     "",
     `当前数据：论文总数 ${stats.total}，今日新增 ${stats.todayNew}，待读积压 ${stats.backlog}，已入库 ${stats.kept}。`,
     "",

@@ -78,7 +78,7 @@ export async function fetchArxiv(query: string): Promise<{ raw: string; papers: 
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
       const res = await fetch(buildArxivUrl(query), {
-        headers: { "user-agent": "PaperDaily/0.1 (reproducible research demo)" },
+        headers: { "user-agent": "海洲/0.1 (reproducible research demo)" },
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

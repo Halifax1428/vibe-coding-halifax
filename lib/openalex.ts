@@ -24,7 +24,7 @@ export async function lookupByTitle(title: string): Promise<OpenAlexInfo> {
   try {
     const url = `${BASE}?filter=${encodeURIComponent(`title.search:${title.slice(0, 180)}`)}&per_page=1&select=title,cited_by_count,primary_location`;
     const res = await fetch(url, {
-      headers: { "user-agent": "PaperDaily/0.1 (mailto:noreply@example.com)" },
+      headers: { "user-agent": "海洲/0.1 (mailto:noreply@example.com)" },
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

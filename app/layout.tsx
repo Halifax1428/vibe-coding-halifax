@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PaperDaily · 论文筛选与知识库",
+  title: "海洲 · 论文筛选与知识库",
   description: "面向建筑立面图像分割方向的论文折半筛选工具",
 };
 

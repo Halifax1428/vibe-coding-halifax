@@ -108,7 +108,7 @@ export default function Home() {
     <main className="mx-auto max-w-5xl px-6 py-12">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 pb-6">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">PaperDaily</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">海洲</h1>
           <p className="mt-2 max-w-2xl text-sm text-zinc-400">
             你的领域一周只来 2 篇论文，但你积压了 87 篇没读。三轮折半，告诉你今天该读哪 5 篇。
           </p>

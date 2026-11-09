@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
     if (format === "md") {
       const md = [
-        `# PaperDaily 知识库导出`,
+        `# 海洲 知识库导出`,
         ``,
         `导出日期：${date} · 共 ${payload.length} 篇`,
         ``,
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       return new NextResponse(md, {
         headers: {
           "content-type": "text/markdown; charset=utf-8",
-          "content-disposition": `attachment; filename="paperdaily-${date}.md"`,
+          "content-disposition": `attachment; filename="haizhou-${date}.md"`,
         },
       });
     }
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     return new NextResponse(JSON.stringify({ exportedAt: date, count: payload.length, papers: payload }, null, 2), {
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "content-disposition": `attachment; filename="paperdaily-${date}.json"`,
+        "content-disposition": `attachment; filename="haizhou-${date}.json"`,
       },
     });
   } catch (error) {

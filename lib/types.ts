@@ -1,4 +1,4 @@
-// PaperDaily 核心数据类型
+// 海洲 核心数据类型
 // 单一真相源：数据库表结构与此处类型一一对应，改动必须同步 docs/10 对应切片
 
 export type PaperStatus = "inbox" | "shortlisted" | "kept" | "dropped";
