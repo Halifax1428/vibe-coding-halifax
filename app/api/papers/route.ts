@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { getDb, isReplayMode } from "@/lib/db";
 
 // 注意：next.config.ts 已开启 cacheComponents，此文件不能写 export const dynamic。
 // 两者互斥，会报 "Route segment config dynamic is not compatible with nextConfig.cacheComponents"。
-// 本项目里 Route Handler 默认就是动态的，无需该声明。
+//
+// 但也不能什么都不写：node:sqlite 是同步驱动，构建期查询会静默完成，
+// Next 会把 GET 当成可预渲染 → 生产环境返回构建那一刻的数据（永远是旧的）。
+// 官方解法是在查询前 await connection()，声明"这一行之后必须等请求到达才执行"。
 
 export interface PaperRow {
   id: number;
@@ -25,6 +28,9 @@ export interface PaperRow {
 
 export async function GET() {
   try {
+    // 必须：否则构建期会把查询结果固化成静态响应
+    await connection();
+
     const db = getDb();
     const rows = db
       .prepare("SELECT * FROM papers ORDER BY published DESC")

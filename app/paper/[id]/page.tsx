@@ -29,7 +29,14 @@ const STATUS_LABEL: Record<string, string> = {
  * 注意：这里不用 <Suspense> 包住取数。
  * 原因是 notFound() 一旦在流式渲染开始后触发，HTTP 状态码会是 200 而不是 404。
  * 先 await params、查库、判断存在性，再返回 JSX，才能拿到正确的 404。
+ *
+ * 代价：Next 16 在 cacheComponents 下会把"在 Suspense 外读 params"报成
+ * "Blocking Route / encountered runtime data during prerendering"。
+ * 官方给了三个选项：stream（包 Suspense，但会丢 404）、cache、block。
+ * 这里选 block —— 本路由就是需要阻塞渲染才能判定存在性。
  */
+export const instant = false;
+
 export default async function PaperPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const numericId = Number(id);

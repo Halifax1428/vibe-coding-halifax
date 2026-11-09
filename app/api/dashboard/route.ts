@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { getDb } from "@/lib/db";
 
 export async function GET() {
   try {
+    // 同步驱动 + 构建期预渲染 = 数据被冻结，必须声明为请求期执行
+    await connection();
+
     const db = getDb();
 
     const one = <T,>(sql: string, ...args: unknown[]): T => db.prepare(sql).get(...(args as never[])) as T;
