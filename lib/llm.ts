@@ -212,3 +212,71 @@ export async function scorePaper(
     };
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * 通用对话调用：给右侧 AI 面板用。
+ * 仍然只有本文件出现 chat/completions —— 架构约束不能破。
+ * ------------------------------------------------------------------ */
+
+export interface ChatTextResult {
+  text: string;
+  source: ScoreSource;
+  configured: boolean;
+  note?: string;
+}
+
+export async function callChat(prompt: string, mode: LlmMode): Promise<ChatTextResult> {
+  const c = cfg();
+  const liveHash = hashOf(`${c.model}\n${prompt}`);
+  const fallbackHash = hashOf(`fallback-chat-v1\n${prompt}`);
+
+  if (mode === "replay") {
+    const cached = getCachedText(liveHash) ?? getCachedText(fallbackHash);
+    if (cached) return { text: cached, source: "cache", configured: c.configured };
+    return { text: "", source: "heuristic", configured: c.configured, note: "离线模式且无缓存" };
+  }
+
+  if (!c.configured) {
+    return {
+      text: "",
+      source: "heuristic",
+      configured: false,
+      note: "未配置 LLM_API_KEY，使用规则回复",
+    };
+  }
+
+  try {
+    const raw = await callModel(c, prompt);
+    putCacheText(liveHash, c.model, prompt, raw);
+    return { text: raw, source: "live", configured: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      text: "",
+      source: "heuristic",
+      configured: true,
+      note: `模型调用失败，已降级：${message.slice(0, 100)}`,
+    };
+  }
+}
+
+function getCachedText(hash: string): string | null {
+  const db = getDb();
+  const row = db.prepare("SELECT response FROM llm_calls WHERE prompt_hash = ?").get(hash) as
+    | { response: string }
+    | undefined;
+  if (!row) return null;
+  try {
+    const v = JSON.parse(row.response) as { text?: string };
+    return typeof v.text === "string" ? v.text : null;
+  } catch {
+    return null;
+  }
+}
+
+function putCacheText(hash: string, model: string, request: string, text: string) {
+  const db = getDb();
+  db.prepare(
+    "INSERT OR REPLACE INTO llm_calls (prompt_hash, model, request, response, replayable) VALUES (?, ?, ?, ?, 1)",
+  ).run(hash, model, request, JSON.stringify({ text }));
+}
