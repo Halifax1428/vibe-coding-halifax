@@ -191,3 +191,11 @@
 - **产出**：settings表+迁移、arxiv解析comment与代码链接、/api/settings、抓取用动态query、列表代码徽标与只看有代码、详情页Scholar跳转；实测40篇中8篇有代码
 - **决策/验证**：接受。关键取舍：Scholar 不做抓取只做跳转，并在UI与文档中写明原因；老数据用 upsert 回填 has_code 而非清库
 - **结果**：命中
+
+## P-023 · 2026-11-09 19:09 · `2bce1f8` · 分支 `main` *未提交*
+
+- **目标**：修 Blocking Route 警告与 API 构建期静态化
+- **上下文**：dev 弹出 Blocking Route；顺手跑 next build 发现 /api/papers 与 /api/dashboard 被标 Static，生产环境数据会冻结
+- **产出**：paper/[id] 加 instant=false；两个 GET 加 await connection()；重建后路由表变 ƒ，404 保留，build 退出 0
+- **决策/验证**：接受。关键教训：next dev 通不等于生产通，同步 sqlite 驱动必须显式 connection()，否则一定被预渲染
+- **结果**：命中
