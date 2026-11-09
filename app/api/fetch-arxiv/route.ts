@@ -1,21 +1,40 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { ARXIV_QUERY, fetchArxiv, parseAtom, type ArxivPaper } from "@/lib/arxiv";
+import { getDb, getSettings } from "@/lib/db";
+import { fetchArxiv, parseAtom, type ArxivPaper } from "@/lib/arxiv";
 
 function insertMany(papers: ArxivPaper[]): { added: number; total: number } {
   const db = getDb();
+  const count = () => (db.prepare("SELECT COUNT(*) AS n FROM papers").get() as { n: number }).n;
+
+  // UPSERT：已存在的论文只回填 comment / code_url / has_code，不动 status 与 title。
+  // 这样"给老数据补代码链接"不需要清库重灌。
   const stmt = db.prepare(
-    `INSERT OR IGNORE INTO papers (arxiv_id, title, abstract, published, authors, status, source)
-     VALUES (?, ?, ?, ?, ?, 'inbox', 'arxiv')`,
+    `INSERT INTO papers
+       (arxiv_id, title, abstract, published, authors, status, source, comment, code_url, has_code)
+     VALUES (?, ?, ?, ?, ?, 'inbox', 'arxiv', ?, ?, ?)
+     ON CONFLICT(arxiv_id) DO UPDATE SET
+       comment  = excluded.comment,
+       code_url = excluded.code_url,
+       has_code = excluded.has_code`,
   );
-  let added = 0;
+
+  const before = count();
   for (const p of papers) {
-    const r = stmt.run(p.arxivId, p.title, p.abstract, p.published, JSON.stringify(p.authors));
-    added += Number(r.changes);
+    stmt.run(
+      p.arxivId,
+      p.title,
+      p.abstract,
+      p.published,
+      JSON.stringify(p.authors),
+      p.comment,
+      p.codeUrl,
+      p.hasCode ? 1 : 0,
+    );
   }
-  const total = (db.prepare("SELECT COUNT(*) AS n FROM papers").get() as { n: number }).n;
-  return { added, total };
+  const after = count();
+
+  return { added: after - before, total: after };
 }
 
 export async function POST(request: Request) {
@@ -23,10 +42,12 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as { mode?: unknown };
     const mode = body.mode === "live" ? "live" : "replay";
     const db = getDb();
-    const queryHash = createHash("sha256").update(ARXIV_QUERY).digest("hex");
+
+    // 检索方向来自 settings（界面可改），不再写死
+    const { query, topic } = getSettings();
+    const queryHash = createHash("sha256").update(query).digest("hex");
 
     if (mode === "replay") {
-      // 离线：不发请求，改用最近一次快照 —— 这就是"可复现"的证据
       const snap = db
         .prepare(
           "SELECT response FROM fetch_snapshots WHERE source = 'arxiv' AND query_hash = ? ORDER BY id DESC LIMIT 1",
@@ -35,24 +56,44 @@ export async function POST(request: Request) {
 
       if (!snap) {
         return NextResponse.json(
-          { error: "离线模式没有可用快照。请先在「实时」模式下抓取一次。" },
+          {
+            error: `离线模式没有「${topic}」的可用快照。请先在「实时」模式下抓取一次（查询：${query}）。`,
+          },
           { status: 400 },
         );
       }
 
       const papers = parseAtom(snap.response);
       const { added, total } = insertMany(papers);
-      return NextResponse.json({ mode, source: "snapshot", added, total, parsed: papers.length });
+      return NextResponse.json({
+        mode,
+        source: "snapshot",
+        topic,
+        query,
+        added,
+        total,
+        parsed: papers.length,
+        withCode: papers.filter((p) => p.hasCode).length,
+      });
     }
 
-    const { raw, papers } = await fetchArxiv();
+    const { raw, papers } = await fetchArxiv(query);
 
     db.prepare(
       "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES ('arxiv', ?, ?)",
     ).run(queryHash, raw);
 
     const { added, total } = insertMany(papers);
-    return NextResponse.json({ mode, source: "live", added, total, parsed: papers.length });
+    return NextResponse.json({
+      mode,
+      source: "live",
+      topic,
+      query,
+      added,
+      total,
+      parsed: papers.length,
+      withCode: papers.filter((p) => p.hasCode).length,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: message }, { status: 502 });

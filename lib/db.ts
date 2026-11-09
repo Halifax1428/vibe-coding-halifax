@@ -69,7 +69,46 @@ CREATE TABLE IF NOT EXISTS profile (
   origin     TEXT NOT NULL DEFAULT 'derived',
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- 检索方向与偏好：可改，不写死在代码里
+CREATE TABLE IF NOT EXISTS settings (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  topic       TEXT NOT NULL,
+  query       TEXT NOT NULL,
+  prefer_code INTEGER NOT NULL DEFAULT 1,
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
+
+/** 默认检索方向（首次启动写入 settings，之后由用户改） */
+export const DEFAULT_TOPIC = "建筑立面图像分割";
+export const DEFAULT_QUERY = "all:facade+AND+cat:cs.CV";
+
+/**
+ * 轻量迁移：给已存在的旧库补列。
+ * 为什么需要：CREATE TABLE IF NOT EXISTS 不会给旧表加字段，
+ * 评委或我们自己用旧 db 文件时会缺列，报 "no column named ..."。
+ */
+function migrate(db: DatabaseSync) {
+  const hasColumn = (table: string, col: string) => {
+    const rows = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+    return rows.some((r) => r.name === col);
+  };
+
+  if (!hasColumn("papers", "comment")) db.exec("ALTER TABLE papers ADD COLUMN comment TEXT");
+  if (!hasColumn("papers", "code_url")) db.exec("ALTER TABLE papers ADD COLUMN code_url TEXT");
+  if (!hasColumn("papers", "has_code")) {
+    db.exec("ALTER TABLE papers ADD COLUMN has_code INTEGER NOT NULL DEFAULT 0");
+  }
+
+  const exists = db.prepare("SELECT COUNT(*) AS n FROM settings").get() as { n: number };
+  if (exists.n === 0) {
+    db.prepare("INSERT INTO settings (id, topic, query, prefer_code) VALUES (1, ?, ?, 1)").run(
+      DEFAULT_TOPIC,
+      DEFAULT_QUERY,
+    );
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -87,7 +126,30 @@ export function getDb(): DatabaseSync {
   // 1) 幂等（IF NOT EXISTS）；2) 解决"旧库文件缺少新表"的问题——
   //    开发中加表后不重启进程也能生效，评委用旧 db 也不会 500。
   globalThis.__paperdailyDb.exec(SCHEMA);
+  migrate(globalThis.__paperdailyDb);
   return globalThis.__paperdailyDb;
+}
+
+export interface Settings {
+  topic: string;
+  query: string;
+  preferCode: boolean;
+}
+
+/** 读检索设置；表里没有就返回默认值（并把默认值写入） */
+export function getSettings(): Settings {
+  const db = getDb();
+  const row = db.prepare("SELECT topic, query, prefer_code FROM settings WHERE id = 1").get() as
+    | { topic: string; query: string; prefer_code: number }
+    | undefined;
+  if (!row) {
+    db.prepare("INSERT OR REPLACE INTO settings (id, topic, query, prefer_code) VALUES (1, ?, ?, 1)").run(
+      DEFAULT_TOPIC,
+      DEFAULT_QUERY,
+    );
+    return { topic: DEFAULT_TOPIC, query: DEFAULT_QUERY, preferCode: true };
+  }
+  return { topic: row.topic, query: row.query, preferCode: row.prefer_code === 1 };
 }
 
 /** 演示模式：默认 REPLAY（离线）。只有显式 DEMO_MODE=0 才是 LIVE。

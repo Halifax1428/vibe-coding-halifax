@@ -1,11 +1,9 @@
 /**
  * arXiv 抓取。
- * 查询固定为 all:facade+AND+cat:cs.CV —— 必须用字面量 '+' 拼 URL，
- * 把冒号编码成 %3A 会让 arXiv 返回 0 条（实测踩过，见 replay/01 踩坑 6）。
+ *
+ * 查询串不写死：由 settings 表里的「检索方向」决定，用户可在界面上改。
+ * 注意：必须用字面量 '+' 拼 URL，把冒号编码成 %3A 会让 arXiv 返回 0 条（实测踩过）。
  */
-
-export const ARXIV_QUERY = "all:facade+AND+cat:cs.CV";
-export const ARXIV_URL = `https://export.arxiv.org/api/query?search_query=${ARXIV_QUERY}&sortBy=submittedDate&sortOrder=descending&max_results=40`;
 
 export interface ArxivPaper {
   arxivId: string;
@@ -13,6 +11,16 @@ export interface ArxivPaper {
   abstract: string;
   published: string;
   authors: string[];
+  comment: string;
+  /** 摘要或 comment 里出现的代码库地址（GitHub / GitLab / HuggingFace） */
+  codeUrl: string | null;
+  hasCode: boolean;
+}
+
+const CODE_RE = /https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|huggingface\.co)\/[^\s<>"')\]]+/i;
+
+export function buildArxivUrl(query: string, maxResults = 40): string {
+  return `https://export.arxiv.org/api/query?search_query=${query}&sortBy=submittedDate&sortOrder=descending&max_results=${maxResults}`;
 }
 
 /** 去掉版本后缀：2610.26729v1 → 2610.26729 */
@@ -25,6 +33,11 @@ function pick(block: string, tag: string): string {
   return m ? m[1].trim() : "";
 }
 
+function detectCode(comment: string, abstract: string): string | null {
+  const m = CODE_RE.exec(`${comment} ${abstract}`);
+  return m ? m[0].replace(/[.,;]+$/, "") : null;
+}
+
 export function parseAtom(xml: string): ArxivPaper[] {
   const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map((m) => m[1]);
   const out: ArxivPaper[] = [];
@@ -35,31 +48,45 @@ export function parseAtom(xml: string): ArxivPaper[] {
     const title = pick(e, "title").replace(/\s+/g, " ");
     const abstract = pick(e, "summary").replace(/\s+/g, " ");
     const published = pick(e, "published");
+    const comment = pick(e, "comment").replace(/\s+/g, " ");
     const authors = [...e.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1].trim()).slice(0, 8);
 
     if (!arxivId || !title) continue;
-    out.push({ arxivId, title, abstract, published, authors });
+
+    const codeUrl = detectCode(comment, abstract);
+    out.push({
+      arxivId,
+      title,
+      abstract,
+      published,
+      authors,
+      comment,
+      codeUrl,
+      hasCode: Boolean(codeUrl),
+    });
   }
 
   return out;
 }
 
 /** 3 次重试 + 60s 超时。arXiv 会限流，不重试基本抓不到。 */
-export async function fetchArxiv(): Promise<{ raw: string; papers: ArxivPaper[] }> {
+export async function fetchArxiv(query: string): Promise<{ raw: string; papers: ArxivPaper[] }> {
   let lastError: unknown = null;
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
-      const res = await fetch(ARXIV_URL, {
+      const res = await fetch(buildArxivUrl(query), {
         headers: { "user-agent": "PaperDaily/0.1 (reproducible research demo)" },
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw = await res.text();
       const papers = parseAtom(raw);
-      if (papers.length === 0) throw new Error("返回 0 条（arXiv 偶尔返回空 feed，重试）");
+      if (papers.length === 0) {
+        throw new Error("返回 0 条（查询串可能不匹配任何论文，或 arXiv 返回空 feed）");
+      }
       return { raw, papers };
     } catch (error) {
       lastError = error;

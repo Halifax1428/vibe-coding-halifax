@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+import { getSettings, type Settings } from "@/lib/db";
+
+/** 合法的 arXiv 查询串：只允许字母数字、空格、冒号和少量操作符 */
+function sanitizeQuery(input: string): string {
+  return input
+    .trim()
+    .replace(/\s+/g, "+")
+    .replace(/[^A-Za-z0-9+:._\-]/g, "")
+    .slice(0, 300);
+}
+
+export async function GET() {
+  try {
+    const s = getSettings();
+    return NextResponse.json({
+      ...s,
+      sources: {
+        arxiv: { enabled: true, note: "抓取入口：摘要、comment、代码库链接" },
+        openalex: { enabled: true, note: "权威补全：venue 与引用数" },
+        googleScholar: {
+          enabled: false,
+          note: "无公开 API，无法抓取。仅提供详情页跳转链接。",
+        },
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = (await request.json()) as {
+      topic?: unknown;
+      query?: unknown;
+      preferCode?: unknown;
+    };
+
+    const current = getSettings();
+
+    const topic = typeof body.topic === "string" ? body.topic.trim().slice(0, 60) : current.topic;
+    const query = typeof body.query === "string" ? sanitizeQuery(body.query) : current.query;
+    const preferCode =
+      typeof body.preferCode === "boolean" ? body.preferCode : current.preferCode;
+
+    if (topic.length === 0) {
+      return NextResponse.json({ error: "方向名称不能为空" }, { status: 400 });
+    }
+    if (query.length === 0 || !/[A-Za-z]/.test(query)) {
+      return NextResponse.json(
+        { error: "查询串为空或格式不对。示例：all:facade+AND+cat:cs.CV" },
+        { status: 400 },
+      );
+    }
+
+    const { getDb } = await import("@/lib/db");
+    getDb()
+      .prepare(
+        "UPDATE settings SET topic = ?, query = ?, prefer_code = ?, updated_at = datetime('now') WHERE id = 1",
+      )
+      .run(topic, query, preferCode ? 1 : 0);
+
+    const next: Settings = { topic, query, preferCode };
+    return NextResponse.json({ ok: true, ...next });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

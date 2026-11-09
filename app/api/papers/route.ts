@@ -18,6 +18,9 @@ export interface PaperRow {
   cited_by: number | null;
   relevance: number | null;
   created_at: string;
+  comment: string | null;
+  code_url: string | null;
+  has_code: number | null;
 }
 
 export async function GET() {
@@ -40,6 +43,9 @@ export async function GET() {
       citedBy: r.cited_by,
       relevance: r.relevance,
       createdAt: r.created_at,
+      comment: r.comment ?? "",
+      codeUrl: r.code_url,
+      hasCode: (r.has_code ?? 0) === 1,
     }));
 
     const byStatus = db
