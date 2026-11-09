@@ -19,14 +19,14 @@ const SOURCE_LABEL: Record<ScoreResponse["source"], string> = {
 };
 
 const SOURCE_STYLE: Record<ScoreResponse["source"], string> = {
-  live: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
-  cache: "bg-sky-500/15 text-sky-300 ring-sky-500/30",
-  heuristic: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
+  live: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  cache: "bg-sky-50 text-sky-700 ring-sky-200",
+  heuristic: "bg-amber-50 text-amber-700 ring-amber-500/30",
 };
 
 function scoreColor(v: number) {
-  if (v >= 70) return "text-emerald-300";
-  if (v >= 40) return "text-amber-300";
+  if (v >= 70) return "text-emerald-700";
+  if (v >= 40) return "text-amber-700";
   return "text-zinc-400";
 }
 
@@ -57,14 +57,14 @@ export function ScorePanel({ paperId }: { paperId: number }) {
   }
 
   return (
-    <section className="mt-8 rounded-xl bg-zinc-900/40 p-4 ring-1 ring-zinc-800/70">
+    <section className="mt-8 rounded-xl bg-white p-4 ring-1 ring-zinc-200">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">AI 相关性打分</h2>
         <button
           type="button"
           onClick={() => void run()}
           disabled={loading}
-          className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:opacity-50"
+          className="rounded-lg border border-sky-600 bg-transparent px-3 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:opacity-50"
         >
           {loading ? "AI 正在思考…" : result ? "重新打分" : "打分"}
         </button>
@@ -77,7 +77,7 @@ export function ScorePanel({ paperId }: { paperId: number }) {
       )}
 
       {error && (
-        <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300 ring-1 ring-red-500/30">
+        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
           打分失败：{error}
         </p>
       )}
@@ -95,8 +95,8 @@ export function ScorePanel({ paperId }: { paperId: number }) {
               {SOURCE_LABEL[result.source]}
             </span>
           </div>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-300">{result.reason}</p>
-          {result.note && <p className="mt-1 text-[11px] text-amber-400/80">{result.note}</p>}
+          <p className="mt-2 text-sm leading-relaxed text-zinc-700">{result.reason}</p>
+          {result.note && <p className="mt-1 text-[11px] text-amber-700">{result.note}</p>}
         </div>
       )}
 

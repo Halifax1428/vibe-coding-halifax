@@ -21,10 +21,10 @@ interface ApiData {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  inbox: "bg-zinc-500/10 text-zinc-300 ring-zinc-500/25",
-  shortlisted: "bg-sky-500/15 text-sky-300 ring-sky-500/30",
-  kept: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
-  dropped: "bg-red-500/10 text-red-300/80 ring-red-500/25",
+  inbox: "bg-zinc-100 text-zinc-700 ring-zinc-500/25",
+  shortlisted: "bg-sky-50 text-sky-700 ring-sky-200",
+  kept: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  dropped: "bg-red-50 text-red-700/80 ring-red-500/25",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -130,17 +130,17 @@ export default function PapersPage() {
       <nav className="mb-6 flex items-center gap-2 text-sm">
         <Link
           href="/"
-          className="rounded-md px-2 py-1 text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="rounded-md px-2 py-1 text-zinc-400 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         >
           ← 返回
         </Link>
         <span className="text-zinc-700">/</span>
-        <span className="text-zinc-300">全部论文</span>
+        <span className="text-zinc-700">全部论文</span>
       </nav>
 
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800 pb-5">
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-200 pb-5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">全部论文</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">全部论文</h1>
           <p className="mt-1 text-sm text-zinc-500">
             {loading ? "读取中…" : error ? "读取失败" : `共 ${data?.count ?? 0} 篇，来自 arXiv`}
           </p>
@@ -151,7 +151,7 @@ export default function PapersPage() {
             type="button"
             onClick={() => void enrich()}
             disabled={fetching}
-            className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
           >
             补全 venue
           </button>
@@ -159,7 +159,7 @@ export default function PapersPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={fetching}
-            className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             {fetching ? "抓取中…" : "刷新"}
           </button>
@@ -171,20 +171,20 @@ export default function PapersPage() {
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder="按标题或 arXiv 编号过滤…"
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+          className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
         />
       </div>
 
       {loading && (
         <ul className="mt-5 space-y-2">
           {[0, 1, 2, 3].map((i) => (
-            <li key={i} className="h-20 animate-pulse rounded-xl bg-zinc-800/30" />
+            <li key={i} className="h-20 animate-pulse rounded-xl bg-zinc-100" />
           ))}
         </ul>
       )}
 
       {error && (
-        <div className="mt-5 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-red-500/30">
+        <div className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
           读取失败：{error}
           <span className="ml-2 text-red-400/70">
             （先在终端运行 <code className="font-mono">npm run seed</code>）
@@ -193,13 +193,13 @@ export default function PapersPage() {
       )}
 
       {!loading && !error && papers.length === 0 && (
-        <div className="mt-10 rounded-xl border border-dashed border-zinc-800 px-6 py-12 text-center">
+        <div className="mt-10 rounded-xl border border-dashed border-zinc-200 px-6 py-12 text-center">
           <p className="text-sm text-zinc-400">还没有论文</p>
-          <p className="mt-1 text-xs text-zinc-600">点右上角「刷新」抓取，或先运行 npm run seed</p>
+          <p className="mt-1 text-xs text-zinc-400">点右上角「刷新」抓取，或先运行 npm run seed</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 rounded-lg bg-sky-600 px-4 py-1.5 text-sm text-white transition-colors hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            className="mt-4 rounded-lg border border-sky-600 bg-transparent px-4 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
           >
             重新加载
           </button>
@@ -212,10 +212,10 @@ export default function PapersPage() {
             <li key={p.id}>
               <Link
                 href={`/paper/${p.id}`}
-                className="block rounded-xl bg-zinc-900/40 px-4 py-3 ring-1 ring-zinc-800/70 transition-colors hover:bg-zinc-800/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                className="block rounded-xl bg-white px-4 py-3 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-100/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               >
                 <div className="flex items-start gap-3">
-                  <p className="line-clamp-2 flex-1 text-sm leading-snug text-zinc-100">{p.title}</p>
+                  <p className="line-clamp-2 flex-1 text-sm leading-snug text-zinc-900">{p.title}</p>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ring-1 ${
                       STATUS_STYLE[p.status] ?? STATUS_STYLE.inbox

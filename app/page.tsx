@@ -42,10 +42,18 @@ const SLICES = [
 ] as const;
 
 const STATUS_STYLE: Record<string, string> = {
-  done: "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30",
-  doing: "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30",
-  todo: "bg-zinc-500/10 text-zinc-400 ring-1 ring-zinc-500/20",
-  optional: "bg-amber-500/10 text-amber-300/80 ring-1 ring-amber-500/20",
+  done: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+  doing: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
+  todo: "bg-zinc-100 text-zinc-600 ring-1 ring-zinc-200",
+  optional: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
+};
+
+/** 左侧色点：比文字颜色更快被眼睛抓到，模块状态一眼能分 */
+const STATUS_DOT: Record<string, string> = {
+  done: "bg-emerald-500",
+  doing: "bg-sky-500",
+  todo: "bg-zinc-400",
+  optional: "bg-amber-500",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -98,9 +106,9 @@ export default function Home() {
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-800 pb-6">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 pb-6">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-100">PaperDaily</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">PaperDaily</h1>
           <p className="mt-2 max-w-2xl text-sm text-zinc-400">
             你的领域一周只来 2 篇论文，但你积压了 87 篇没读。三轮折半，告诉你今天该读哪 5 篇。
           </p>
@@ -112,25 +120,25 @@ export default function Home() {
           <div className="flex flex-wrap gap-2">
             <Link
               href="/halving"
-              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+              className="rounded-lg border border-sky-600 bg-transparent px-4 py-2 text-sm font-medium text-sky-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
             >
               开始折半筛选
             </Link>
             <Link
               href="/papers"
-              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+              className="rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
             >
               全部论文
             </Link>
             <Link
               href="/knowledge"
-              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+              className="rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
             >
               知识库
             </Link>
             <Link
               href="/profile"
-              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+              className="rounded-lg border border-zinc-300 bg-transparent px-4 py-2 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
             >
               偏好画像
             </Link>
@@ -140,8 +148,8 @@ export default function Home() {
           <span
             className={`rounded-full px-3 py-1 text-xs font-medium ${
               data.mode === "replay"
-                ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30"
-                : "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
+                ? "bg-amber-50 text-amber-700 ring-1 ring-amber-500/30"
+                : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
             }`}
           >
             {data.mode === "replay" ? "REPLAY · 离线快照" : "LIVE · 实时"}
@@ -158,7 +166,7 @@ export default function Home() {
           <Stat label="切片进度" value={`${doneHours}/${totalHours}h`} />
         </div>
         {error && (
-          <p className="mt-3 rounded-lg bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-red-500/30">
+          <p className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
             数据加载失败：{error}
             <span className="ml-2 text-red-400/70">
               （先运行 <code className="font-mono">npm run seed</code>）
@@ -175,7 +183,7 @@ export default function Home() {
         <section className="mt-10">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">今日</h2>
-            <span className="text-xs text-zinc-600">
+            <span className="text-xs text-zinc-400">
               积压 {dash.backlog} 篇 · 已入库 {dash.kept} 篇
             </span>
           </div>
@@ -194,11 +202,11 @@ export default function Home() {
                 {dash.suggested.map((p) => (
                   <li
                     key={p.id}
-                    className="flex items-center gap-3 rounded-lg bg-zinc-900/40 px-4 py-2.5 ring-1 ring-zinc-800/70 transition-colors hover:bg-zinc-800/60"
+                    className="flex items-center gap-3 rounded-lg bg-white px-4 py-2.5 ring-1 ring-zinc-200 transition-colors hover:bg-zinc-100/60"
                   >
                     <Link
                       href={`/paper/${p.id}`}
-                      className="line-clamp-2 flex-1 text-sm text-zinc-200 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                      className="line-clamp-2 flex-1 text-sm text-zinc-800 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                     >
                       {p.title}
                     </Link>
@@ -217,15 +225,16 @@ export default function Home() {
         <h2 className="text-sm font-medium uppercase tracking-wider text-zinc-500">
           子项目清单（S1–S11）
         </h2>
-        <ul className="mt-3 divide-y divide-zinc-800/70 overflow-hidden rounded-xl ring-1 ring-zinc-800">
+        <ul className="mt-3 divide-y divide-zinc-200 overflow-hidden rounded-xl ring-1 ring-zinc-200">
           {SLICES.map((s) => (
             <li
               key={s.id}
-              className="flex items-center gap-4 bg-zinc-900/40 px-4 py-3 transition-colors hover:bg-zinc-900/70"
+              className="flex items-center gap-4 bg-white px-4 py-3 transition-colors hover:bg-white"
             >
               <span className="w-10 font-mono text-xs text-zinc-500">{s.id}</span>
-              <span className="flex-1 text-sm text-zinc-200">{s.name}</span>
-              <span className="font-mono text-xs text-zinc-600">{s.hours}h</span>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[s.status]}`} />
+              <span className="flex-1 text-sm text-zinc-800">{s.name}</span>
+              <span className="font-mono text-xs text-zinc-400">{s.hours}h</span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLE[s.status]}`}
               >
@@ -243,7 +252,7 @@ export default function Home() {
         {loading && !error && (
           <div className="mt-3 space-y-2">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-zinc-800/40" />
+              <div key={i} className="h-12 animate-pulse rounded-lg bg-zinc-100" />
             ))}
           </div>
         )}
@@ -252,9 +261,9 @@ export default function Home() {
             {data.papers.slice(0, 5).map((p) => (
               <li
                 key={p.id}
-                className="rounded-lg bg-zinc-900/40 px-4 py-3 ring-1 ring-zinc-800/70"
+                className="rounded-lg bg-white px-4 py-3 ring-1 ring-zinc-200"
               >
-                <p className="text-sm leading-snug text-zinc-200">{p.title}</p>
+                <p className="text-sm leading-snug text-zinc-800">{p.title}</p>
                 <p className="mt-1 font-mono text-[11px] text-zinc-500">
                   {p.arxivId} · {p.published.slice(0, 10)} · {p.status}
                 </p>
@@ -264,7 +273,7 @@ export default function Home() {
         )}
       </section>
 
-      <footer className="mt-12 border-t border-zinc-800 pt-6 text-xs text-zinc-600">
+      <footer className="mt-12 border-t border-zinc-200 pt-6 text-xs text-zinc-400">
         数据源 arXiv + OpenAlex · 存储 node:sqlite · 当前切片 S1 已完成
       </footer>
     </main>
@@ -273,9 +282,9 @@ export default function Home() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-zinc-900/40 px-4 py-3 ring-1 ring-zinc-800/70">
+    <div className="rounded-xl bg-white px-4 py-3 ring-1 ring-zinc-200">
       <p className="text-xs text-zinc-500">{label}</p>
-      <p className="mt-1 font-mono text-xl text-zinc-100">{value}</p>
+      <p className="mt-1 font-mono text-xl text-zinc-900">{value}</p>
     </div>
   );
 }

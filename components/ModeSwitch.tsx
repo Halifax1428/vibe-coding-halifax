@@ -32,15 +32,15 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1 rounded-full bg-zinc-900/70 p-1 ring-1 ring-zinc-800">
+      <div className="flex items-center gap-1 rounded-full bg-white p-1 ring-1 ring-zinc-200">
         <button
           type="button"
           onClick={() => setMode("live")}
           aria-pressed={mode === "live"}
           className={`${base} ${
             mode === "live"
-              ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
-              : "text-zinc-400 hover:text-zinc-200"
+              ? "bg-emerald-500/20 text-emerald-700 ring-1 ring-emerald-300"
+              : "text-zinc-400 hover:text-zinc-800"
           }`}
         >
           实时 · 有 Key
@@ -51,8 +51,8 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
           aria-pressed={mode === "replay"}
           className={`${base} ${
             mode === "replay"
-              ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
-              : "text-zinc-400 hover:text-zinc-200"
+              ? "bg-amber-100 text-amber-700 ring-1 ring-amber-500/40"
+              : "text-zinc-400 hover:text-zinc-800"
           }`}
         >
           离线 · 断网可用
@@ -60,7 +60,7 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
       </div>
 
       {!compact && configured === false && mode === "live" && (
-        <span className="text-[11px] text-amber-400/90">
+        <span className="text-[11px] text-amber-700">
           .env 里还没填 LLM_API_KEY，会降级为规则打分
         </span>
       )}

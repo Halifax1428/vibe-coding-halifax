@@ -45,35 +45,35 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
       <nav className="mb-6 flex items-center gap-2 text-sm">
         <Link
           href="/papers"
-          className="rounded-md px-2 py-1 text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="rounded-md px-2 py-1 text-zinc-400 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         >
           ← 全部论文
         </Link>
       </nav>
 
       <article>
-        <h1 className="text-2xl font-semibold leading-snug tracking-tight text-zinc-100">
+        <h1 className="text-2xl font-semibold leading-snug tracking-tight text-zinc-900">
           {row.title}
         </h1>
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-300">
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">
             {STATUS_LABEL[row.status] ?? row.status}
           </span>
           <span className="font-mono text-zinc-500">{row.arxiv_id}</span>
-          <span className="text-zinc-600">·</span>
+          <span className="text-zinc-400">·</span>
           <span className="text-zinc-400">{row.published.slice(0, 10)}</span>
           {row.venue && (
             <>
-              <span className="text-zinc-600">·</span>
-              <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-300 ring-1 ring-sky-500/30">
+              <span className="text-zinc-400">·</span>
+              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700 ring-1 ring-sky-200">
                 {row.venue}
               </span>
             </>
           )}
           {typeof row.cited_by === "number" && (
             <>
-              <span className="text-zinc-600">·</span>
+              <span className="text-zinc-400">·</span>
               <span className="text-zinc-400">引用 {row.cited_by}</span>
             </>
           )}
@@ -85,17 +85,17 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
         <section className="mt-8">
           <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">摘要</h2>
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-zinc-300">{row.abstract}</p>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-zinc-700">{row.abstract}</p>
         </section>
 
         <ScorePanel paperId={row.id} />
 
-        <footer className="mt-10 border-t border-zinc-800 pt-4">
+        <footer className="mt-10 border-t border-zinc-200 pt-4">
           <a
             href={`https://arxiv.org/abs/${row.arxiv_id}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm text-sky-400 transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="text-sm text-sky-400 transition-colors hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             在 arXiv 查看原文 ↗
           </a>
