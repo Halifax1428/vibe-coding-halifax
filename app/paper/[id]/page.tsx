@@ -13,6 +13,9 @@ interface Row {
   status: string;
   venue: string | null;
   cited_by: number | null;
+  comment: string | null;
+  code_url: string | null;
+  has_code: number | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -83,6 +86,13 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
           <p className="mt-4 text-sm leading-relaxed text-zinc-400">{authors.join("，")}</p>
         )}
 
+        {row.comment && (
+          <p className="mt-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
+            <span className="text-zinc-500">arXiv comment：</span>
+            {row.comment}
+          </p>
+        )}
+
         <section className="mt-8">
           <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">摘要</h2>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-zinc-700">{row.abstract}</p>
@@ -90,15 +100,47 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
         <ScorePanel paperId={row.id} />
 
-        <footer className="mt-10 border-t border-zinc-200 pt-4">
-          <a
-            href={`https://arxiv.org/abs/${row.arxiv_id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-sky-400 transition-colors hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            在 arXiv 查看原文 ↗
-          </a>
+        <footer className="mt-10 space-y-2 border-t border-zinc-200 pt-4">
+          <div>
+            <a
+              href={`https://arxiv.org/abs/${row.arxiv_id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-sky-700 transition-colors hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            >
+              在 arXiv 查看原文 ↗
+            </a>
+          </div>
+
+          {row.has_code === 1 && row.code_url ? (
+            <div>
+              <a
+                href={row.code_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm text-emerald-700 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                公开代码库 ↗
+              </a>
+              <span className="ml-2 font-mono text-[11px] text-zinc-500">{row.code_url}</span>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-500">未在摘要或 comment 中发现公开代码库链接。</p>
+          )}
+
+          <div>
+            <a
+              href={`https://scholar.google.com/scholar?q=${encodeURIComponent(row.title)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-zinc-600 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+            >
+              在 Google Scholar 搜索这篇 ↗
+            </a>
+            <span className="ml-2 text-[11px] text-zinc-400">
+              （Scholar 无公开 API，只能跳转，不能作为数据源）
+            </span>
+          </div>
         </footer>
       </article>
     </main>

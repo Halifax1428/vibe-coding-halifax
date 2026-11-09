@@ -11,6 +11,15 @@ interface Paper {
   title: string;
   published: string;
   status: string;
+  hasCode: boolean;
+  codeUrl: string | null;
+}
+
+interface Settings {
+  topic: string;
+  query: string;
+  preferCode: boolean;
+  sources?: Record<string, { enabled: boolean; note: string }>;
 }
 
 interface ApiData {
@@ -42,6 +51,58 @@ export default function PapersPage() {
   const [mode] = useMode();
   const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // 检索方向（可改）：从 settings 读，改完立即影响下一次抓取
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [topicDraft, setTopicDraft] = useState("");
+  const [queryDraft, setQueryDraft] = useState("");
+  const [preferCodeDraft, setPreferCodeDraft] = useState(true);
+  const [onlyCode, setOnlyCode] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((s: Settings) => {
+        if (!alive) return;
+        setSettings(s);
+        setTopicDraft(s.topic);
+        setQueryDraft(s.query);
+        setPreferCodeDraft(s.preferCode);
+        setOnlyCode(s.preferCode);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function saveSettings() {
+    if (savingSettings) return;
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          topic: topicDraft,
+          query: queryDraft,
+          preferCode: preferCodeDraft,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setSettings((prev) => (prev ? { ...prev, ...body } : prev));
+      setShowSettings(false);
+      setToast(`检索方向已更新：${body.topic}`);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingSettings(false);
+    }
+  }
 
   async function refresh() {
     if (fetching) return;
@@ -117,13 +178,13 @@ export default function PapersPage() {
   }, []);
 
   const papers = useMemo(() => {
-    const list = data?.papers ?? [];
+    const list = (data?.papers ?? []).filter((p) => (onlyCode ? p.hasCode : true));
     const k = keyword.trim().toLowerCase();
     if (!k) return list;
     return list.filter(
       (p) => p.title.toLowerCase().includes(k) || p.arxivId.toLowerCase().includes(k),
     );
-  }, [data, keyword]);
+  }, [data, keyword, onlyCode]);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -149,6 +210,13 @@ export default function PapersPage() {
           <ModeSwitch compact />
           <button
             type="button"
+            onClick={() => setShowSettings((v) => !v)}
+            className="rounded-lg border border-sky-600 bg-transparent px-3 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+          >
+            检索方向{settings ? `：${settings.topic}` : ""}
+          </button>
+          <button
+            type="button"
             onClick={() => void enrich()}
             disabled={fetching}
             className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
@@ -166,13 +234,95 @@ export default function PapersPage() {
         </div>
       </header>
 
-      <div className="mt-4">
+      {showSettings && (
+        <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4">
+          <h2 className="text-sm font-medium text-zinc-900">检索方向</h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            改完点保存，下一次「刷新」就会按新方向抓取。arXiv 查询串用 <code>+</code> 连接条件。
+          </p>
+
+          <label className="mt-3 block text-xs text-zinc-600">
+            方向名称
+            <input
+              value={topicDraft}
+              onChange={(e) => setTopicDraft(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+              placeholder="例如：建筑立面图像分割"
+            />
+          </label>
+
+          <label className="mt-3 block text-xs text-zinc-600">
+            arXiv 查询串
+            <input
+              value={queryDraft}
+              onChange={(e) => setQueryDraft(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 font-mono text-xs text-zinc-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+              placeholder="all:facade+AND+cat:cs.CV"
+            />
+          </label>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            例：<code>all:facade+AND+cat:cs.CV</code>（立面）· <code>all:&quot;building+facade&quot;+AND+cat:cs.CV</code>（加引号精确）·{" "}
+            <code>all:segmentation+AND+cat:cs.CV</code>（放宽）
+          </p>
+
+          <label className="mt-3 flex items-center gap-2 text-xs text-zinc-700">
+            <input
+              type="checkbox"
+              checked={preferCodeDraft}
+              onChange={(e) => setPreferCodeDraft(e.target.checked)}
+              className="h-4 w-4 accent-sky-500"
+            />
+            优先展示有公开代码库的论文（默认开启）
+          </label>
+
+          <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-600">
+            <p className="font-medium text-zinc-800">数据源现状</p>
+            <p>· arXiv：抓取入口，含摘要与 comment，可识别 GitHub / GitLab / HuggingFace 代码链接。</p>
+            <p>· OpenAlex：补 venue 与引用数。</p>
+            <p>
+              · Google Scholar：<span className="text-amber-700">没有公开 API</span>，无法抓取；详情页提供跳转链接。
+            </p>
+          </div>
+
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void saveSettings()}
+              disabled={savingSettings}
+              className="rounded-lg border border-sky-600 bg-transparent px-3 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 disabled:opacity-50"
+            >
+              {savingSettings ? "保存中…" : "保存"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSettings(false)}
+              className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-zinc-100"
+            >
+              取消
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <input
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder="按标题或 arXiv 编号过滤…"
-          className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
         />
+        <button
+          type="button"
+          onClick={() => setOnlyCode((v) => !v)}
+          aria-pressed={onlyCode}
+          className={`shrink-0 rounded-lg border px-3 py-2 text-sm transition-colors ${
+            onlyCode
+              ? "border-emerald-600 bg-transparent text-emerald-700"
+              : "border-zinc-300 bg-transparent text-zinc-600 hover:bg-zinc-100"
+          }`}
+        >
+          {onlyCode ? "只看有代码 ✓" : "只看有代码"}
+        </button>
       </div>
 
       {loading && (
@@ -224,8 +374,15 @@ export default function PapersPage() {
                     {STATUS_LABEL[p.status] ?? p.status}
                   </span>
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] text-zinc-500">
-                  {p.arxivId} · {p.published.slice(0, 10)}
+                <p className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-500">
+                  <span>
+                    {p.arxivId} · {p.published.slice(0, 10)}
+                  </span>
+                  {p.hasCode && (
+                    <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-sans text-[10px] text-emerald-700">
+                      有代码 {p.codeUrl ? `· ${p.codeUrl.replace(/^https?:\/\//, "").split("/")[0]}` : ""}
+                    </span>
+                  )}
                 </p>
               </Link>
             </li>
