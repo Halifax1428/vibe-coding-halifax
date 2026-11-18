@@ -51,3 +51,10 @@ next-env.d.ts
 !seed/*.db
 # .env* 会连 .env.example 一起忽略，必须显式放行
 !.env.example
+# video pipeline artifacts（脚本与文稿保留，产物不入库）
+video/work/tts/
+video/work/*.mp4
+video/work/*.m4a
+video/work/*.jpg
+video/work/src.mp4
+.tools/
