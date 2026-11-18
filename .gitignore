@@ -58,3 +58,4 @@ video/work/*.m4a
 video/work/*.jpg
 video/work/src.mp4
 .tools/
+video/work/tts2/
