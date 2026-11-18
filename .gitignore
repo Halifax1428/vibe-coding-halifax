@@ -59,3 +59,9 @@ video/work/*.jpg
 video/work/src.mp4
 .tools/
 video/work/tts2/
+video/work/pieces/
+video/work/tts_long/
+video/work/tts_long_fit/
+video/work/raw*.mp4
+video/work/visual.mp4
+video/work/final*.mp4
