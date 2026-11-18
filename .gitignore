@@ -65,3 +65,5 @@ video/work/tts_long_fit/
 video/work/raw*.mp4
 video/work/visual.mp4
 video/work/final*.mp4
+video/work/edge_raw/
+video/work/edge_fit/
