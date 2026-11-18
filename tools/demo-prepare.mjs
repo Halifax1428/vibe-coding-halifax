@@ -43,6 +43,9 @@ db.exec("UPDATE papers SET status = 'shortlisted'");
 const stmt = db.prepare("UPDATE papers SET status = 'inbox' WHERE id = ?");
 for (const id of picked) stmt.run(id);
 
+// 4) 入库时间对齐到今天：否则首页"今日新增"是 0，演示时第一屏数字不好看
+db.prepare("UPDATE papers SET created_at = datetime('now') WHERE status = 'inbox'").run();
+
 const total = count("SELECT COUNT(*) AS n FROM papers");
 const inbox = count("SELECT COUNT(*) AS n FROM papers WHERE status = 'inbox'");
 const withCode = count("SELECT COUNT(*) AS n FROM papers WHERE has_code = 1");
