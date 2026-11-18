@@ -9,6 +9,24 @@
 
 ---
 
+## 复现性声明
+
+本作品的全部代码、数据快照与过程记录均可被独立验证。逐项承诺：
+
+| # | 承诺 | 验证方式 |
+|---|---|---|
+| 1 | **可运行**：干净环境三条命令起服务 | `git clone` → `npm ci` → `npm run demo`，实测 **42 秒**（见第一节） |
+| 2 | **可断网**：REPLAY 模式零外部请求 | 拔网线后仍能走完「折半 → 入库 → 导出」 |
+| 3 | **可追溯**：一模块一提交 | 46 次提交，每条带 `[P-编号]`，对应 `prompts/log.md` 的一条记录 |
+| 4 | **可重建**：仅凭文档可重建等价系统 | `replay/01`~`replay/08` 含合同原文、产出、**真实验证输出**、踩坑 |
+| 5 | **可回放**：模型输出可复现 | 全部调用按 `prompt_hash` 落 `llm_calls`，重跑命中缓存 |
+
+**不承诺项（如实声明）**：视觉还原不保证逐像素一致；未在 macOS / Linux 实测；缺失 id 在生产模式下返回 200 而非 404（见 `docs/16` 第八节）。
+
+---
+
+---
+
 ## 一、10 分钟极速复现
 
 ### 前置条件
@@ -63,7 +81,7 @@ npm run demo
 - 右侧有 **AI 助手** 面板
 - 浏览器控制台无红色报错
 
-### 环境变量（可留空）
+### 环境变量模板（全部可留空）
 
 ```bash
 # Windows
@@ -72,12 +90,34 @@ copy .env.example .env
 cp .env.example .env
 ```
 
+`.env.example` 全文如下（可直接复制）：
+
+```ini
+# ---- 运行模式 ----
+# 1 = REPLAY：不联网，读本地快照与 LLM 缓存（评委复现时用这个）
+# 0 = LIVE：真实调用 arXiv / OpenAlex / 大模型
+DEMO_MODE=1
+
+# ---- 大模型 ----
+# 必须「服务商 base URL + 该服务商的模型名」配对，混搭会 401
+# ① 硅基流动 https://api.siliconflow.cn/v1     模型形如 deepseek-ai/DeepSeek-V3
+# ② DeepSeek 官方 https://api.deepseek.com/v1  模型只能是 deepseek-chat / deepseek-reasoner
+# ③ 智谱 https://open.bigmodel.cn/api/paas/v4  模型形如 glm-4-flash
+LLM_BASE_URL=https://api.siliconflow.cn/v1
+LLM_API_KEY=
+LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
+
+# ---- 数据库（可留空，默认 data/paperdaily.db）----
+# PAPERDAILY_DB=
+```
+
 | 变量 | 必填 | 留空会怎样 |
 |---|---|---|
 | `LLM_BASE_URL` | 否 | 降级为规则打分，界面标「规则打分（降级）」 |
 | `LLM_API_KEY` | 否 | 同上；**功能不中断**，这是刻意的设计 |
 | `LLM_MODEL` | 否 | 用默认值 |
 | `DEMO_MODE` | 否 | 默认 `1`（离线回放） |
+| `PAPERDAILY_DB` | 否 | 默认 `data/paperdaily.db` |
 
 **注意 `.env` 与 API Key 必须同源**：硅基流动的 Key 配 `https://api.siliconflow.cn/v1`，DeepSeek 官方配 `https://api.deepseek.com/v1`，混搭会 401。
 
@@ -202,6 +242,28 @@ arXiv 的 `comment` 字段和摘要里经常直接写仓库地址。抓取时会
 | 样式 | Tailwind v4 | AI 生成质量高；不引 UI 组件库 |
 | 存储 | **`node:sqlite`**（Node 24 内置） | 零依赖、无本地编译——评委机器上不会因 native 模块编译失败 |
 | 模型 | OpenAI 兼容接口 | 换厂商只改三个环境变量 |
+
+### 依赖清单（363 个包，版本锁定于 package-lock.json）
+
+**运行时依赖**
+
+| 包 | 版本 | 用途 |
+|---|---|---|
+| `next` | 16.4.3 | 框架（App Router / Route Handler / Turbopack） |
+| `react` / `react-dom` | 19.3.0 | 视图层 |
+
+**开发依赖**
+
+| 包 | 版本 | 用途 |
+|---|---|---|
+| `typescript` | ^5 | 类型检查（`npm run typecheck`） |
+| `tailwindcss` / `@tailwindcss/turbopack` | ^4 | 样式 |
+| `eslint` / `eslint-config-next` | ^9 / 16.4.3 | 静态检查 |
+| `@types/node` | ^24 | `node:sqlite` 的类型定义（低于 22 无此模块类型） |
+| `@types/react` / `@types/react-dom` | ^19 | React 类型 |
+
+**零原生依赖**：不使用 `better-sqlite3` 等需要本地编译的模块，`npm ci` 在任意平台都不会因缺少编译工具链而失败。
+**外部数据源**：arXiv API（无需 Key）、OpenAlex（无需 Key）、OpenAI 兼容大模型接口（可选）。
 
 ---
 
