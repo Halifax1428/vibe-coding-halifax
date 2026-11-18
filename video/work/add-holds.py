@@ -120,6 +120,9 @@ visual = os.path.join(WORK, "visual.mp4")
 run([FF, "-y", "-f", "concat", "-safe", "0", "-i", listfile, "-c", "copy", visual])
 total = dur(visual)
 print("加定格的视觉轨: %.2fs (新增 %.1fs)" % (total, total - total_raw))
+if os.environ.get("VISUAL_ONLY") == "1":
+    print("VISUAL_ONLY=1，只建视觉轨，结束")
+    sys.exit(0)
 
 # ---------- 3. 时间轴 ----------
 def shift(t):

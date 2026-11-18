@@ -52,18 +52,26 @@ items = json.load(io.open(os.path.join(WORK, "narration_long.json"), encoding="u
 # --- TTS ---
 def synth(text, path):
     """用 SAPI 合成；走 PowerShell 更稳，这里直接调用系统语音对象。"""
+    import html
+    body = html.escape(text)
+    ssml = (
+        '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="zh-CN">'
+        '<voice name="Microsoft Huihui Desktop"><prosody rate="1">%s</prosody></voice></speak>' % body
+    )
+    ssml_path = path + ".ssml"
+    io.open(ssml_path, "w", encoding="utf-8").write(ssml)
     ps = (
         "Add-Type -AssemblyName System.Speech;"
         "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-        "$s.SelectVoice('Microsoft Huihui Desktop');$s.Rate=1;"
         "$fmt=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,"
         "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,"
         "[System.Speech.AudioFormat.AudioChannel]::Mono);"
-        "$s.SetOutputToWaveFile('%s',$fmt);$s.Speak([Console]::In.ReadToEnd());$s.Dispose()"
-        % path.replace("\\", "\\\\")
+        "$s.SetOutputToWaveFile('%s',$fmt);"
+        "$s.SpeakSsml([IO.File]::ReadAllText('%s',[Text.Encoding]::UTF8));$s.Dispose()"
+        % (path.replace("\\", "\\\\"), ssml_path.replace("\\", "\\\\"))
     )
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
-                       input=text, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0 or not os.path.exists(path):
         print("TTS failed:", text[:30]); print(r.stderr[-500:]); sys.exit(1)
 
