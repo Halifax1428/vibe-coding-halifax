@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMode } from "@/lib/useMode";
 
 interface Rep {
   id: number;
@@ -28,13 +29,55 @@ interface State {
   history: { round: number; chosen: number; eliminated: number }[];
 }
 
+interface HalfSummary {
+  topic: string | null;
+  summary: string | null;
+  source: "live" | "cache" | "heuristic";
+  note?: string;
+  halfCount: number;
+  sampledCount: number;
+}
+
+type Summaries = { A: HalfSummary; B: HalfSummary } | null;
+
+/** 沿用已有来源表达：与 ScorePanel / ChatPanel 一致的三色三标签，不新造模式系统 */
+const SUMMARY_SOURCE_LABEL: Record<HalfSummary["source"], string> = {
+  live: "模型实时返回",
+  cache: "命中缓存",
+  heuristic: "规则兜底",
+};
+
+const SUMMARY_SOURCE_STYLE: Record<HalfSummary["source"], string> = {
+  live: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  cache: "bg-sky-50 text-sky-700 ring-sky-200",
+  heuristic: "bg-amber-50 text-amber-700 ring-amber-200",
+};
+
 export default function HalvingPage() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [outgoing, setOutgoing] = useState<"A" | "B" | null>(null);
 
+  const [mode] = useMode();
+  const [summaries, setSummaries] = useState<Summaries>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
+  // 请求代号：任何会使在途 summarize 结果失效的动作都递增它。
+  // 旧请求返回时若代号对不上，就丢弃结果，避免过期摘要覆盖当前模式/轮次。
+  const seqRef = useRef(0);
+
+  // 切换 live/replay 后，在途结果的来源已失效：递增代号 + 清空，等待重新归纳
+  useEffect(() => {
+    seqRef.current += 1;
+    setSummaries(null);
+  }, [mode]);
+
   const load = useCallback(async () => {
+    // 状态重取意味着当前轮次可能已变化，作废在途的 summarize
+    seqRef.current += 1;
+    setSummaries(null);
     try {
       const res = await fetch("/api/halving");
       const body = await res.json();
@@ -50,10 +93,35 @@ export default function HalvingPage() {
     void load();
   }, [load]);
 
+  async function summarize() {
+    if (summarizing) return;
+    const seq = ++seqRef.current; // 本次请求的代号
+    setSummarizing(true);
+    setSummaryError(null);
+    try {
+      const res = await fetch("/api/halving", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "summarize", mode }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      if (seq !== seqRef.current) return; // 过期请求，丢弃结果
+      setSummaries(body as Summaries);
+    } catch (e: unknown) {
+      if (seq !== seqRef.current) return; // 过期请求，丢弃错误提示
+      setSummaryError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSummarizing(false);
+    }
+  }
+
   async function choose(side: "A" | "B") {
     if (busy) return;
     setBusy(true);
     setOutgoing(side);
+    seqRef.current += 1;
+    setSummaries(null);
     try {
       // 让"淘汰"看得见：动画 200ms 后再发请求
       await new Promise((r) => setTimeout(r, 200));
@@ -77,6 +145,8 @@ export default function HalvingPage() {
   async function undo() {
     if (busy || !state?.started) return;
     setBusy(true);
+    seqRef.current += 1;
+    setSummaries(null);
     try {
       const res = await fetch("/api/halving", {
         method: "POST",
@@ -219,10 +289,33 @@ export default function HalvingPage() {
       {/* 两半 */}
       {state && !state.converged && state.halves && (
         <>
-          <section className="mt-6 grid gap-3 md:grid-cols-2">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void summarize()}
+              disabled={summarizing}
+              className="rounded-lg border border-sky-600 bg-transparent px-3 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            >
+              {summarizing ? "归纳中…" : "AI 归纳两半"}
+            </button>
+            <span className="text-xs text-zinc-400">
+              依据 {mode === "live" ? "实时" : "离线"} 模式
+            </span>
+          </div>
+          {summarizing && (
+            <p className="mt-2 animate-pulse text-xs text-zinc-500">正在让模型归纳两半的主题…</p>
+          )}
+          {summaryError && (
+            <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 ring-1 ring-red-200">
+              归纳失败：{summaryError}
+            </p>
+          )}
+
+          <section className="mt-4 grid gap-3 md:grid-cols-2">
             {state.halves.map((half) => {
               const isOut = outgoing && outgoing !== half.side;
               const isPicked = outgoing === half.side;
+              const halfSum = summaries?.[half.side];
               return (
                 <div
                   key={half.side}
@@ -234,6 +327,48 @@ export default function HalvingPage() {
                     <span className="font-mono text-xs text-zinc-500">这一半 · {half.ids.length} 篇</span>
                     <span className="font-mono text-[10px] text-zinc-400">{half.side}</span>
                   </div>
+
+                  {halfSum && (
+                    <div className="mt-3 rounded-lg bg-zinc-50 p-2.5">
+                      {halfSum.source !== "heuristic" && halfSum.topic ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] text-sky-700">
+                              {halfSum.topic}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ring-1 ${
+                                SUMMARY_SOURCE_STYLE[halfSum.source]
+                              }`}
+                            >
+                              {SUMMARY_SOURCE_LABEL[halfSum.source]}
+                            </span>
+                          </div>
+                          {halfSum.summary && (
+                            <p className="mt-1.5 text-xs leading-relaxed text-zinc-700">
+                              {halfSum.summary}
+                            </p>
+                          )}
+                          {halfSum.sampledCount < halfSum.halfCount && (
+                            <p className="mt-1 text-[10px] text-zinc-400">
+                              基于代表论文样本（{halfSum.sampledCount}/{halfSum.halfCount} 篇）
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs text-zinc-500">
+                            {halfSum.note ?? "模型不可用，以下为规则特征"}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ring-1 ${SUMMARY_SOURCE_STYLE.heuristic}`}
+                          >
+                            {SUMMARY_SOURCE_LABEL.heuristic}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <ul className="mt-3 flex flex-wrap gap-1.5">
                     {half.features.map((f) => (

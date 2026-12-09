@@ -7,6 +7,7 @@ import {
   splitHalves,
   type HalvingPaper,
 } from "@/lib/halving";
+import { callChat, type LlmMode } from "@/lib/llm";
 
 interface PaperRow {
   id: number;
@@ -98,11 +99,117 @@ export async function GET() {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * AI 半区归纳：给 A/B 各生成一句主题归纳。
+ * 模型调用只走 lib/llm.ts 的 callChat（唯一入口），不新建第二个模型入口。
+ * ------------------------------------------------------------------ */
+
+/** 控制上下文长度：半区超过 8 篇时，只取按编号顺序的前 8 篇（确定性，与 splitHalves 的排序一致） */
+const SAMPLE_LIMIT = 8;
+const ABSTRACT_LIMIT = 160;
+
+function buildSummaryPrompt(half: HalvingPaper[]): string {
+  const sampled = half.slice(0, SAMPLE_LIMIT);
+  const years = sampled
+    .map((p) => p.published.slice(0, 4))
+    .filter(Boolean)
+    .sort();
+  const yearText =
+    years.length === 0
+      ? "—"
+      : years[0] === years[years.length - 1]
+        ? years[0]
+        : `${years[0]}–${years[years.length - 1]}`;
+
+  const lines = sampled.map(
+    (p, i) => `${i + 1}. ${p.title}\n   ${p.abstract.slice(0, ABSTRACT_LIMIT)}`,
+  );
+
+  return [
+    "你是建筑立面图像分割方向的论文助手。下面是一个折半筛选候选池中「这一半」的论文样本。",
+    `这一半共 ${half.length} 篇，以下按编号顺序抽取前 ${sampled.length} 篇；年份 ${yearText}。`,
+    "",
+    ...lines,
+    "",
+    '请归纳这一半论文的共同主题。只输出 JSON，格式固定：{"topic":"不超过12字的中文主题标签","summary":"不超过50字的一句中文归纳"}',
+    "不要罗列论文标题，不要复述摘要。",
+  ].join("\n");
+}
+
+function parseSummary(raw: string): { topic: string; summary: string } | null {
+  const stripped = raw.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  const start = stripped.indexOf("{");
+  const end = stripped.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    const obj = JSON.parse(stripped.slice(start, end + 1)) as { topic?: unknown; summary?: unknown };
+    const topic = String(obj.topic ?? "").trim();
+    const summary = String(obj.summary ?? "").trim();
+    if (!topic && !summary) return null;
+    return { topic: topic.slice(0, 12), summary: summary.slice(0, 50) };
+  } catch {
+    return null;
+  }
+}
+
+interface HalfSummaryResult {
+  topic: string | null;
+  summary: string | null;
+  source: "live" | "cache" | "heuristic";
+  note?: string;
+  halfCount: number;
+  sampledCount: number;
+}
+
+async function summarizeHalf(half: HalvingPaper[], mode: LlmMode): Promise<HalfSummaryResult> {
+  const prompt = buildSummaryPrompt(half);
+  const res = await callChat(prompt, mode);
+  const parsed = res.text ? parseSummary(res.text) : null;
+
+  const base = {
+    halfCount: half.length,
+    sampledCount: Math.min(half.length, SAMPLE_LIMIT),
+  };
+
+  if ((res.source === "live" || res.source === "cache") && parsed) {
+    return { ...base, topic: parsed.topic, summary: parsed.summary, source: res.source, note: res.note };
+  }
+
+  return {
+    ...base,
+    topic: null,
+    summary: null,
+    source: "heuristic",
+    note: res.note ?? "模型不可用，使用规则特征",
+  };
+}
+
 export async function POST(request: Request) {
   try {
     const db = getDb();
-    const body = (await request.json()) as { action?: string; side?: string };
+    const body = (await request.json()) as { action?: string; side?: string; mode?: string };
     const action = body.action;
+
+    if (action === "summarize") {
+      const mode: LlmMode = body.mode === "live" ? "live" : "replay";
+
+      const papers = loadInbox();
+      const decisions = loadDecisions();
+      const eliminated = new Set<number>();
+      for (const d of decisions) for (const id of parseIds(d.eliminated)) eliminated.add(id);
+      const remaining = papers.filter((p) => !eliminated.has(p.id));
+
+      if (isConverged(remaining.length)) {
+        return NextResponse.json({ error: "已收敛，没有两半可归纳" }, { status: 400 });
+      }
+
+      const halves = splitHalves(remaining);
+      // 串行：避免并发触发模型服务的限流或两次不同步的缓存写入
+      const A = await summarizeHalf(halves.A, mode);
+      const B = await summarizeHalf(halves.B, mode);
+
+      return NextResponse.json({ A, B });
+    }
 
     if (action === "choose") {
       const side = body.side;
