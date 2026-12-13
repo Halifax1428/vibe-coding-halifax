@@ -22,6 +22,8 @@ interface Row {
 
 interface CrossrefMetadata {
   titleMatched?: boolean;
+  matchedTitle?: string | null;
+  reason?: string;
   doi?: string | null;
   venue?: string | null;
   type?: string | null;
@@ -32,6 +34,7 @@ interface CrossrefMetadata {
 
 interface OpenAlexMetadata {
   titleMatched?: boolean;
+  matchedTitle?: string | null;
   venue?: string | null;
   citedBy?: number | null;
   paperOaStatus?: string | null;
@@ -87,19 +90,19 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
   const titleHash = createHash("sha256").update(row.title).digest("hex");
   const crossrefSnapshot = db
     .prepare(
-      "SELECT response FROM fetch_snapshots WHERE source = 'crossref' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+      "SELECT response, fetched_at FROM fetch_snapshots WHERE source = 'crossref' AND query_hash = ? ORDER BY id DESC LIMIT 1",
     )
-    .get(titleHash) as { response: string } | undefined;
+    .get(titleHash) as { response: string; fetched_at: string } | undefined;
   const openAlexSnapshot = db
     .prepare(
-      "SELECT response FROM fetch_snapshots WHERE source = 'openalex' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+      "SELECT response, fetched_at FROM fetch_snapshots WHERE source = 'openalex' AND query_hash = ? ORDER BY id DESC LIMIT 1",
     )
-    .get(titleHash) as { response: string } | undefined;
+    .get(titleHash) as { response: string; fetched_at: string } | undefined;
   const letPubSnapshot = db
     .prepare(
-      "SELECT response FROM fetch_snapshots WHERE source = 'letpub' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+      "SELECT response, fetched_at FROM fetch_snapshots WHERE source = 'letpub' AND query_hash = ? ORDER BY id DESC LIMIT 1",
     )
-    .get(titleHash) as { response: string } | undefined;
+    .get(titleHash) as { response: string; fetched_at: string } | undefined;
   let publication: CrossrefMetadata | null = null;
   let openAlexPublication: OpenAlexMetadata | null = null;
   let letPub: LetPubMetadata | null = null;
@@ -118,6 +121,8 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
   } catch {
     letPub = null;
   }
+  const crossrefEvidence = publication;
+  const openAlexEvidence = openAlexPublication;
   if (!publication?.titleMatched) publication = null;
   if (!openAlexPublication?.titleMatched) openAlexPublication = null;
   const isJournal = publication?.type === "journal-article";
@@ -126,6 +131,14 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
     !!publication?.venue &&
     !!openAlexPublication?.venue &&
     !publicationVenuesMatch(publication.venue, openAlexPublication.venue);
+  const crossrefQueryUrl = publication?.doi
+    ? `https://doi.org/${encodeURIComponent(publication.doi)}`
+    : `https://search.crossref.org/?q=${encodeURIComponent(row.title)}`;
+  const openAlexQueryUrl = `https://api.openalex.org/works?filter=${encodeURIComponent(`title.search:${row.title}`)}&per-page=5`;
+  const letPubQueryUrl = publication?.issn?.[0]
+    ? `https://www.letpub.com.cn/index.php?page=journalapp&view=search&searchissn=${encodeURIComponent(publication.issn[0])}`
+    : "https://www.letpub.com.cn/index.php?page=journalapp";
+  const isConference = publication?.type === "proceedings-article";
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -186,7 +199,13 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
                 {publication.type ? ` · ${publication.type}` : ""}
                 {publication.year ? ` · ${publication.year}` : ""}
               </p>
-              {publication.venue && <p>出版来源：{publication.venue}</p>}
+              {publication.venue && (
+                <p>
+                  {isConference ? "会议 / 论文集：" : "期刊："}
+                  {publication.venue}
+                  {isConference && publication.year ? ` ${publication.year}` : ""}
+                </p>
+              )}
               {openAlexPublication?.venue && (
                 <p>OpenAlex 来源：{openAlexPublication.venue}</p>
               )}
@@ -227,11 +246,8 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
               ) : (
                 <p className="mt-1">尚无可展示的 ISSN 精确匹配结果；可在 LetPub 手动核对。</p>
               )}
-              {openAlexPublication?.paperIsOa !== null && openAlexPublication?.paperIsOa !== undefined && (
-                <p className="mt-1">论文 OA（OpenAlex）：{openAlexPublication.paperIsOa ? openAlexPublication.paperOaStatus ?? "是" : "否"}；此项不代表期刊 OA。</p>
-              )}
               <a
-                href={letPub?.journalUrl ?? "https://www.letpub.com.cn/index.php?page=journalapp"}
+                href={letPub?.journalUrl ?? letPubQueryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2 inline-block underline underline-offset-2"
@@ -239,13 +255,84 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
                 {letPub?.journalUrl ? "打开匹配期刊 LetPub 页面 ↗" : "前往 LetPub 人工查询 ↗"}
               </a>
             </div>
-          ) : publication?.type === "proceedings-article" ? (
-            <p className="mt-3 text-xs text-zinc-500">会议论文不适用期刊影响因子（JIF）。</p>
+          ) : isConference ? (
+            <p className="mt-3 text-xs text-zinc-500">
+              已按会议论文处理：展示会议 / 论文集名称与出版年，不套用期刊 JIF 或 JCR 分区。
+            </p>
           ) : (
             <p className="mt-3 text-xs text-zinc-500">
               出版类型尚未核验；不显示期刊 JIF，避免把会议或其他出版物误判为期刊。
             </p>
           )}
+          <p className="mt-3 text-xs text-zinc-600">
+            论文 OA（OpenAlex）：
+            {openAlexPublication?.paperIsOa === true
+              ? openAlexPublication.paperOaStatus ?? "开放获取"
+              : openAlexPublication?.paperIsOa === false
+                ? "非 OA"
+                : "待核验"}
+            {"；"}该状态针对论文版本，不代表期刊是否为 OA。
+          </p>
+          <div className="mt-4 border-t border-zinc-100 pt-3">
+            <h3 className="text-xs font-medium text-zinc-800">逐篇来源追溯</h3>
+            <ul className="mt-2 space-y-2 text-xs text-zinc-600">
+              <li>
+                Crossref：
+                {crossrefEvidence?.titleMatched
+                  ? "精确标题匹配"
+                  : crossrefEvidence?.reason === "ambiguous"
+                    ? "存在多个精确标题候选"
+                    : crossrefEvidence
+                      ? "未精确匹配 / 不支持的出版类型"
+                      : crossrefSnapshot
+                        ? "快照无法解析"
+                        : "尚未查询"}
+                {crossrefEvidence?.matchedTitle && (
+                  <span>
+                    {" · "}{crossrefEvidence.titleMatched ? "匹配标题" : "候选标题"}：{crossrefEvidence.matchedTitle}
+                  </span>
+                )}
+                {crossrefSnapshot && <span> · 查询时间：{crossrefSnapshot.fetched_at}</span>}
+                {" · "}
+                <a href={crossrefQueryUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 underline underline-offset-2">
+                  {publication?.doi ? "打开 DOI 记录" : "按标题核对 Crossref"}
+                </a>
+              </li>
+              <li>
+                OpenAlex：
+                {openAlexEvidence?.titleMatched
+                  ? "精确标题匹配"
+                  : openAlexEvidence
+                    ? "未精确匹配"
+                    : openAlexSnapshot
+                      ? "快照无法解析"
+                      : "尚未查询"}
+                {openAlexEvidence?.matchedTitle && (
+                  <span>
+                    {" · "}{openAlexEvidence.titleMatched ? "匹配标题" : "候选标题"}：{openAlexEvidence.matchedTitle}
+                  </span>
+                )}
+                {openAlexSnapshot && <span> · 查询时间：{openAlexSnapshot.fetched_at}</span>}
+                {" · "}
+                <a href={openAlexQueryUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 underline underline-offset-2">
+                  打开标题检索结果
+                </a>
+              </li>
+              {isJournal && (
+                <li>
+                  LetPub：{letPub?.matched ? "ISSN 精确匹配（第三方展示数据）" : letPubSnapshot ? "该 ISSN 未匹配" : "尚未查询"}
+                  {letPubSnapshot && <span> · 查询时间：{letPubSnapshot.fetched_at}</span>}
+                  {" · "}
+                  <a href={letPub?.journalUrl ?? letPubQueryUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 underline underline-offset-2">
+                    {letPub?.matched ? "核对期刊页面" : "按 ISSN / 期刊人工核对"}
+                  </a>
+                </li>
+              )}
+            </ul>
+            <p className="mt-2 text-[11px] text-zinc-400">
+              匹配依据为规范化后标题完全一致；查询链接用于人工复核，不代表来源机构对分区或 OA 的背书。
+            </p>
+          </div>
           {!sourceConflict &&
             publication?.venue &&
             row.venue &&

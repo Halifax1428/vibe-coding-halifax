@@ -133,7 +133,7 @@ export default function PapersPage() {
   }
 
   async function refresh() {
-    if (fetching) return;
+    if (fetching || mode !== "live") return;
     setFetching(true);
     try {
       const res = await fetch("/api/fetch-arxiv", {
@@ -180,7 +180,7 @@ export default function PapersPage() {
   }
 
   async function enrich() {
-    if (fetching) return;
+    if (fetching || mode !== "live") return;
     setFetching(true);
     try {
       const res = await fetch("/api/enrich", {
@@ -278,7 +278,8 @@ export default function PapersPage() {
           <button
             type="button"
             onClick={() => void enrich()}
-            disabled={fetching}
+            disabled={fetching || mode !== "live"}
+            title={mode !== "live" ? "切换到实时模式后才能查询外部出版信息" : undefined}
             className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
           >
             补全 venue
@@ -286,13 +287,19 @@ export default function PapersPage() {
           <button
             type="button"
             onClick={() => void refresh()}
-            disabled={fetching}
+            disabled={fetching || mode !== "live"}
+            title={mode !== "live" ? "切换到实时模式后才能抓取 arXiv" : undefined}
             className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             {fetching ? "抓取中…" : "刷新"}
           </button>
         </div>
       </header>
+      {mode !== "live" && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+          当前为离线模式：刷新与来源补全已禁用，不会请求 arXiv、Crossref、OpenAlex 或 LetPub。切换到实时模式后可手动触发。
+        </p>
+      )}
 
       {showSettings && (
         <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4">
@@ -464,7 +471,7 @@ export default function PapersPage() {
                   <span className={p.publication.venueConflict ? "text-amber-700" : "text-zinc-500"}>
                     {p.publication.venueConflict
                       ? "Crossref / OpenAlex 来源冲突，需人工核验"
-                      : p.venue ??
+                      : p.publication.venue ?? p.venue ??
                       (p.venueEnrichmentStatus === "no-venue"
                         ? "未发现出版来源（已检索）"
                         : p.venueEnrichmentStatus === "unmatched"
@@ -473,12 +480,17 @@ export default function PapersPage() {
                   </span>
                   {p.publication.type === "journal-article" && (
                     <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700 ring-1 ring-violet-200">
-                      期刊 · JIF 未核验
+                      期刊{p.publication.year ? ` · ${p.publication.year}` : ""}
                     </span>
                   )}
                   {p.publication.type === "proceedings-article" && (
                     <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200">
-                      会议论文 · 不适用期刊 JIF
+                      会议论文{p.publication.year ? ` · ${p.publication.year}` : ""}
+                    </span>
+                  )}
+                  {p.publication.type === "proceedings-article" && p.publication.venue && (
+                    <span className="text-zinc-600">
+                      名称：{p.publication.venue}
                     </span>
                   )}
                   {p.publication.doi && (
