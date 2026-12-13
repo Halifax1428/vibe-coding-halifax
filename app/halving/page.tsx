@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ccfClassificationLabel, type CcfClassification } from "@/lib/ccf";
 import { useMode } from "@/lib/useMode";
 
 interface Rep {
@@ -10,8 +9,9 @@ interface Rep {
   arxivId: string;
   title: string;
   published: string;
-  venue: string | null;
-  ccf: CcfClassification;
+  jcrQuartile: string | null;
+  impactFactor: string | null;
+  dataYear: string | null;
 }
 
 interface Half {
@@ -253,10 +253,9 @@ export default function HalvingPage() {
                     {p.arxivId} · {p.published.slice(0, 10)}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                    <span>{p.venue ?? "来源待补全"}</span>
-                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 ring-1 ring-zinc-200">
-                      {ccfClassificationLabel(p.ccf)}
-                    </span>
+                    {p.jcrQuartile && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700 ring-1 ring-sky-200">JCR {p.jcrQuartile}</span>}
+                    {p.impactFactor && <span>JIF {p.impactFactor}{p.dataYear ? ` · LetPub ${p.dataYear}版` : ""}</span>}
+                    {!p.jcrQuartile && !p.impactFactor && <span>期刊指标待补全或不适用</span>}
                   </p>
                 </div>
                 <button
@@ -397,10 +396,9 @@ export default function HalvingPage() {
                         <li key={r.id} className="text-xs leading-snug text-zinc-500">
                           <span className="line-clamp-2">{r.title}</span>
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-                            <span>{r.venue ?? "来源待补全"}</span>
-                            <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 ring-1 ring-zinc-200">
-                              {ccfClassificationLabel(r.ccf)}
-                            </span>
+                            {r.jcrQuartile && <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-sky-700 ring-1 ring-sky-200">JCR {r.jcrQuartile}</span>}
+                            {r.impactFactor && <span>JIF {r.impactFactor}{r.dataYear ? ` · LetPub ${r.dataYear}版` : ""}</span>}
+                            {!r.jcrQuartile && !r.impactFactor && <span>指标待补全或不适用</span>}
                           </span>
                         </li>
                       ))}

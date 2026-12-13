@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse, connection } from "next/server";
 import { getDb, isReplayMode } from "@/lib/db";
-import { classifyCcfVenue } from "@/lib/ccf";
 import { publicationVenuesMatch } from "@/lib/publication";
 
 // 注意：next.config.ts 已开启 cacheComponents，此文件不能写 export const dynamic。
@@ -45,6 +44,22 @@ interface OpenAlexSnapshot {
   titleMatched?: boolean;
   venue?: string | null;
   citedBy?: number | null;
+  paperOaStatus?: string | null;
+  paperIsOa?: boolean | null;
+  journalIsOa?: boolean | null;
+}
+
+interface LetPubSnapshot {
+  matched?: boolean;
+  journalName?: string | null;
+  impactFactor?: number | null;
+  impactFactorLabel?: string | null;
+  jcrQuartile?: "Q1" | "Q2" | "Q3" | "Q4" | null;
+  scie?: boolean | null;
+  journalOa?: "yes" | "hybrid" | "no" | null;
+  dataYear?: string | null;
+  journalUrl?: string | null;
+  status?: string;
 }
 
 function sourceStatus(
@@ -66,21 +81,22 @@ export async function GET() {
       .all() as unknown as PaperRow[];
     const snapshotsByHash = new Map<
       string,
-      { crossref?: CrossrefSnapshot; openalex?: OpenAlexSnapshot }
+      { crossref?: CrossrefSnapshot; openalex?: OpenAlexSnapshot; letpub?: LetPubSnapshot }
     >();
     const snapshots = db.prepare(
-      "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex') ORDER BY id",
+      "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex', 'letpub') ORDER BY id",
     ).all() as unknown as {
-        source: "crossref" | "openalex";
+        source: "crossref" | "openalex" | "letpub";
         query_hash: string;
         response: string;
       }[];
     for (const row of snapshots) {
       const current = snapshotsByHash.get(row.query_hash) ?? {};
       try {
-        const response = JSON.parse(row.response) as CrossrefSnapshot & OpenAlexSnapshot;
-        if (row.source === "crossref") current.crossref = response;
-        else current.openalex = response;
+        const response = JSON.parse(row.response) as unknown;
+        if (row.source === "crossref") current.crossref = response as CrossrefSnapshot;
+        else if (row.source === "openalex") current.openalex = response as OpenAlexSnapshot;
+        else current.letpub = response as LetPubSnapshot;
         snapshotsByHash.set(row.query_hash, current);
       } catch {
         snapshotsByHash.set(row.query_hash, current);
@@ -92,6 +108,7 @@ export async function GET() {
       const snapshot = snapshotsByHash.get(queryHash);
       const crossref = snapshot?.crossref;
       const openalex = snapshot?.openalex;
+      const letpub = snapshot?.letpub;
       const crossrefVenue =
         crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
       const openalexVenue =
@@ -134,7 +151,20 @@ export async function GET() {
           openalexStatus,
           venueConflict,
         },
-        ccf: classifyCcfVenue(r.venue),
+        journalMetrics: {
+          status: letpub?.status ?? "pending",
+          journalName: letpub?.matched ? letpub.journalName ?? null : null,
+          impactFactor: letpub?.matched ? letpub.impactFactor ?? null : null,
+          impactFactorLabel: letpub?.matched ? letpub.impactFactorLabel ?? null : null,
+          jcrQuartile: letpub?.matched ? letpub.jcrQuartile ?? null : null,
+          scie: letpub?.matched ? letpub.scie ?? null : null,
+          journalOa: letpub?.matched ? letpub.journalOa ?? null : null,
+          dataYear: letpub?.matched ? letpub.dataYear ?? null : null,
+          journalUrl: letpub?.matched ? letpub.journalUrl ?? null : null,
+          paperOaStatus: openalex?.titleMatched ? openalex.paperOaStatus ?? null : null,
+          paperIsOa: openalex?.titleMatched ? openalex.paperIsOa ?? null : null,
+          journalIsOa: openalex?.titleMatched ? openalex.journalIsOa ?? null : null,
+        },
         citedBy: r.cited_by,
         relevance: r.relevance,
         createdAt: r.created_at,

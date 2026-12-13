@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ModeSwitch } from "@/components/ModeSwitch";
-import { ccfClassificationLabel, type CcfClassification, type CcfRank } from "@/lib/ccf";
 import { useMode } from "@/lib/useMode";
 
 interface Paper {
@@ -24,7 +23,20 @@ interface Paper {
     openalexStatus: "pending" | "matched" | "no-venue" | "unmatched";
     venueConflict: boolean;
   };
-  ccf: CcfClassification;
+  journalMetrics: {
+    status: string;
+    journalName: string | null;
+    impactFactor: number | null;
+    impactFactorLabel: string | null;
+    jcrQuartile: "Q1" | "Q2" | "Q3" | "Q4" | null;
+    scie: boolean | null;
+    journalOa: "yes" | "hybrid" | "no" | null;
+    dataYear: string | null;
+    journalUrl: string | null;
+    paperOaStatus: string | null;
+    paperIsOa: boolean | null;
+    journalIsOa: boolean | null;
+  };
   status: string;
   hasCode: boolean;
   codeUrl: string | null;
@@ -75,7 +87,7 @@ export default function PapersPage() {
   const [queryDraft, setQueryDraft] = useState("");
   const [preferCodeDraft, setPreferCodeDraft] = useState(true);
   const [onlyCode, setOnlyCode] = useState(false);
-  const [ccfFilter, setCcfFilter] = useState<"all" | CcfRank | "unclassified">("all");
+  const [quartileFilter, setQuartileFilter] = useState<"all" | "Q1" | "Q2" | "Q3" | "Q4" | "unclassified">("all");
 
   useEffect(() => {
     let alive = true;
@@ -131,9 +143,30 @@ export default function PapersPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      let enrichmentNote = "";
+      if (mode === "live" && body.parsed > 0) {
+        let checked = 0;
+        let failed = 0;
+        for (let batch = 0; batch < 3; batch += 1) {
+          const enrichmentRes = await fetch("/api/enrich", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ mode: "live", limit: 8 }),
+          });
+          const enrichment = await enrichmentRes.json();
+          if (!enrichmentRes.ok) break;
+          checked += enrichment.checked ?? 0;
+          failed += enrichment.failed ?? 0;
+          if (!enrichment.checked || enrichment.checked < 8) break;
+        }
+        enrichmentNote =
+          checked > 0
+            ? `；已自动核验 ${checked} 篇${failed ? `，${failed} 篇失败可重试` : ""}`
+            : "";
+      }
       setToast(
         body.added > 0
-          ? `新增 ${body.added} 篇（共 ${body.total} 篇，来源：${body.source === "live" ? "Live" : "快照"}）`
+          ? `新增 ${body.added} 篇（共 ${body.total} 篇，来源：${body.source === "live" ? "Live" : "快照"}）${enrichmentNote}`
           : `没有新论文（共 ${body.total} 篇）`,
       );
       const listRes = await fetch("/api/papers");
@@ -201,15 +234,17 @@ export default function PapersPage() {
   const papers = useMemo(() => {
     const list = (data?.papers ?? []).filter((p) => {
       if (onlyCode && !p.hasCode) return false;
-      if (ccfFilter === "all") return true;
-      return ccfFilter === "unclassified" ? !p.ccf.rank : p.ccf.rank === ccfFilter;
+      if (quartileFilter === "all") return true;
+      return quartileFilter === "unclassified"
+        ? !p.journalMetrics.jcrQuartile
+        : p.journalMetrics.jcrQuartile === quartileFilter;
     });
     const k = keyword.trim().toLowerCase();
     if (!k) return list;
     return list.filter(
       (p) => p.title.toLowerCase().includes(k) || p.arxivId.toLowerCase().includes(k),
     );
-  }, [data, keyword, onlyCode, ccfFilter]);
+  }, [data, keyword, onlyCode, quartileFilter]);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -305,9 +340,10 @@ export default function PapersPage() {
             <p>· arXiv：抓取入口，含摘要与 comment，可识别 GitHub / GitLab / HuggingFace 代码链接。</p>
             <p>· Crossref：按精确标题核对 DOI、出版来源、类型、ISSN、出版社和出版年。</p>
             <p>· OpenAlex：按精确标题核对出版来源与引用数；来源不一致时保留差异，不自动选边。</p>
-            <p>· 影响因子：当前不自动采集，期刊需人工到 LetPub 查询并核验年份；会议不适用期刊 JIF。</p>
+            <p>· LetPub：仅用 Crossref 精确匹配期刊 ISSN 查询，展示 IF、JCR 分区、SCIE 与期刊 OA，并注明来源和数据年份，需人工核对。</p>
+            <p>· OpenAlex：按精确论文标题补充论文 OA；论文 OA 与期刊 OA 分开显示。会议不适用期刊 JIF/JCR。</p>
             <p>
-              · Google Scholar：<span className="text-amber-700">没有公开 API</span>，无法抓取；详情页提供跳转链接。
+              · 无 ISSN、无唯一匹配或查询失败时不猜测，详情页仍提供 LetPub 人工核对入口。
             </p>
           </div>
 
@@ -351,16 +387,17 @@ export default function PapersPage() {
           {onlyCode ? "只看有代码 ✓" : "只看有代码"}
         </button>
         <select
-          aria-label="按 CCF 来源等级筛选"
-          value={ccfFilter}
-          onChange={(event) => setCcfFilter(event.target.value as "all" | CcfRank | "unclassified")}
+          aria-label="按 JCR 分区筛选"
+          value={quartileFilter}
+          onChange={(event) => setQuartileFilter(event.target.value as "all" | "Q1" | "Q2" | "Q3" | "Q4" | "unclassified")}
           className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
         >
-          <option value="all">全部 CCF 等级</option>
-          <option value="A">CCF A</option>
-          <option value="B">CCF B</option>
-          <option value="C">CCF C</option>
-          <option value="unclassified">未分类 / 来源待补全</option>
+          <option value="all">全部 JCR 分区</option>
+          <option value="Q1">JCR Q1</option>
+          <option value="Q2">JCR Q2</option>
+          <option value="Q3">JCR Q3</option>
+          <option value="Q4">JCR Q4</option>
+          <option value="unclassified">分区待补全 / 非期刊</option>
         </select>
       </div>
 
@@ -447,16 +484,29 @@ export default function PapersPage() {
                   {p.publication.doi && (
                     <span className="font-mono text-zinc-500">DOI {p.publication.doi}</span>
                   )}
-                  <span
-                    title={`${p.ccf.edition}${p.ccf.field ? ` · ${p.ccf.field} · ${p.ccf.type}` : ""}`}
-                    className={`rounded-full px-2 py-0.5 ring-1 ${
-                      p.ccf.rank
-                        ? "bg-sky-50 text-sky-700 ring-sky-200"
-                        : "bg-zinc-100 text-zinc-500 ring-zinc-200"
-                    }`}
-                  >
-                    {ccfClassificationLabel(p.ccf)}
-                  </span>
+                  {p.journalMetrics.jcrQuartile && (
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700 ring-1 ring-sky-200">
+                      JCR {p.journalMetrics.jcrQuartile}{p.journalMetrics.dataYear ? ` · LetPub ${p.journalMetrics.dataYear}版` : ""}
+                    </span>
+                  )}
+                  {p.journalMetrics.scie === true && (
+                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200">SCIE</span>
+                  )}
+                  {p.journalMetrics.impactFactorLabel && (
+                    <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700 ring-1 ring-violet-200">
+                      JIF {p.journalMetrics.impactFactorLabel}{p.journalMetrics.dataYear ? ` · LetPub ${p.journalMetrics.dataYear}版` : ""}
+                    </span>
+                  )}
+                  {p.journalMetrics.journalOa && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
+                      期刊 OA {p.journalMetrics.journalOa === "hybrid" ? "混合" : p.journalMetrics.journalOa === "yes" ? "是" : "否"}
+                    </span>
+                  )}
+                  {p.journalMetrics.paperIsOa !== null && (
+                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-700 ring-1 ring-teal-200">
+                      论文 OA {p.journalMetrics.paperIsOa ? p.journalMetrics.paperOaStatus ?? "是" : "否"}
+                    </span>
+                  )}
                 </p>
               </Link>
             </li>

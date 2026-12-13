@@ -17,7 +17,8 @@ export async function GET() {
       ...s,
       sources: {
         arxiv: { enabled: true, note: "抓取入口：摘要、comment、代码库链接" },
-        openalex: { enabled: true, note: "权威补全：venue 与引用数" },
+        openalex: { enabled: true, note: "精确论文标题核验：venue、引用数与论文 OA" },
+        letpub: { enabled: true, note: "仅凭 Crossref 核验的期刊 ISSN 展示 JIF、JCR 分区、SCIE 与期刊 OA；需人工核对" },
         googleScholar: {
           enabled: false,
           note: "无公开 API，无法抓取。仅提供详情页跳转链接。",

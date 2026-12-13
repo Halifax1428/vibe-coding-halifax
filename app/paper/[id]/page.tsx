@@ -34,6 +34,23 @@ interface OpenAlexMetadata {
   titleMatched?: boolean;
   venue?: string | null;
   citedBy?: number | null;
+  paperOaStatus?: string | null;
+  paperIsOa?: boolean | null;
+  journalIsOa?: boolean | null;
+}
+
+interface LetPubMetadata {
+  matched?: boolean;
+  journalName?: string | null;
+  issn?: string | null;
+  impactFactor?: number | null;
+  impactFactorLabel?: string | null;
+  jcrQuartile?: string | null;
+  scie?: boolean | null;
+  journalOa?: "yes" | "hybrid" | "no" | null;
+  dataYear?: string | null;
+  journalUrl?: string | null;
+  status?: string;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -78,8 +95,14 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
       "SELECT response FROM fetch_snapshots WHERE source = 'openalex' AND query_hash = ? ORDER BY id DESC LIMIT 1",
     )
     .get(titleHash) as { response: string } | undefined;
+  const letPubSnapshot = db
+    .prepare(
+      "SELECT response FROM fetch_snapshots WHERE source = 'letpub' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+    )
+    .get(titleHash) as { response: string } | undefined;
   let publication: CrossrefMetadata | null = null;
   let openAlexPublication: OpenAlexMetadata | null = null;
+  let letPub: LetPubMetadata | null = null;
   try {
     if (crossrefSnapshot) publication = JSON.parse(crossrefSnapshot.response) as CrossrefMetadata;
   } catch {
@@ -89,6 +112,11 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
     if (openAlexSnapshot) openAlexPublication = JSON.parse(openAlexSnapshot.response) as OpenAlexMetadata;
   } catch {
     openAlexPublication = null;
+  }
+  try {
+    if (letPubSnapshot) letPub = JSON.parse(letPubSnapshot.response) as LetPubMetadata;
+  } catch {
+    letPub = null;
   }
   if (!publication?.titleMatched) publication = null;
   if (!openAlexPublication?.titleMatched) openAlexPublication = null;
@@ -187,20 +215,30 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
             </p>
           )}
           {isJournal ? (
-            <p className="mt-3 text-xs text-amber-700">
-              影响因子（JIF）未自动核验。请按期刊名称
-              {letPubVenue ? `“${letPubVenue}”` : ""}
-              {" "}
+            <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-xs text-zinc-600">
+              <p className="font-medium text-zinc-800">LetPub 期刊指标（展示数据，需人工核对）</p>
+              {letPub?.matched ? (
+                <div className="mt-2 space-y-1">
+                  <p>匹配期刊：{letPub.journalName ?? letPubVenue ?? "—"}{letPub.issn ? ` · ISSN ${letPub.issn}` : ""}</p>
+                  <p>JIF：{letPub.impactFactorLabel ?? "未提供"}{letPub.dataYear ? `（LetPub ${letPub.dataYear}版；不代表指标统计年份）` : ""}</p>
+                  <p>JCR 分区：{letPub.jcrQuartile ?? "未提供"}{letPub.dataYear ? `（LetPub ${letPub.dataYear}版）` : ""} · SCIE：{letPub.scie === null ? "未知" : letPub.scie ? "是" : "否"}</p>
+                  <p>期刊 OA：{letPub.journalOa === "yes" ? "是" : letPub.journalOa === "hybrid" ? "混合 OA" : letPub.journalOa === "no" ? "否" : "未知"}</p>
+                </div>
+              ) : (
+                <p className="mt-1">尚无可展示的 ISSN 精确匹配结果；可在 LetPub 手动核对。</p>
+              )}
+              {openAlexPublication?.paperIsOa !== null && openAlexPublication?.paperIsOa !== undefined && (
+                <p className="mt-1">论文 OA（OpenAlex）：{openAlexPublication.paperIsOa ? openAlexPublication.paperOaStatus ?? "是" : "否"}；此项不代表期刊 OA。</p>
+              )}
               <a
-                href="https://www.letpub.com.cn/index.php?page=journalapp"
+                href={letPub?.journalUrl ?? "https://www.letpub.com.cn/index.php?page=journalapp"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline underline-offset-2"
+                className="mt-2 inline-block underline underline-offset-2"
               >
-                前往 LetPub 人工查询 ↗
+                {letPub?.journalUrl ? "打开匹配期刊 LetPub 页面 ↗" : "前往 LetPub 人工查询 ↗"}
               </a>
-              ，并确认指标年份与期刊名称。
-            </p>
+            </div>
           ) : publication?.type === "proceedings-article" ? (
             <p className="mt-3 text-xs text-zinc-500">会议论文不适用期刊影响因子（JIF）。</p>
           ) : (

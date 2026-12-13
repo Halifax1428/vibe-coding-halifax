@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { lookupByTitle } from "@/lib/openalex";
 import { lookupCrossrefByTitle } from "@/lib/crossref";
 import { publicationVenuesMatch } from "@/lib/publication";
+import { lookupLetPubByIssn } from "@/lib/letpub";
 
 interface Row {
   id: number;
@@ -11,7 +12,7 @@ interface Row {
 }
 
 interface SnapshotRow {
-  source: "crossref" | "openalex";
+  source: "crossref" | "openalex" | "letpub";
   query_hash: string;
   response: string;
 }
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
     const db = getDb();
     const snapshots = (db
       .prepare(
-        "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex') ORDER BY id DESC",
+        "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex', 'letpub') ORDER BY id DESC",
       )
       .all() as unknown as SnapshotRow[]);
     const snapshotBySourceAndHash = new Map<string, SnapshotRow>();
@@ -61,9 +62,18 @@ export async function POST(request: Request) {
       .all() as unknown as Row[])
       .filter((row) => {
         const hash = createHash("sha256").update(row.title).digest("hex");
+        const crossref = parseSnapshot<{
+          titleMatched?: boolean;
+          type?: string | null;
+        }>(snapshotBySourceAndHash.get(`crossref:${hash}`));
+        const needsJournalLookup =
+          crossref?.titleMatched === true &&
+          crossref.type === "journal-article" &&
+          !snapshotBySourceAndHash.has(`letpub:${hash}`);
         return (
           !snapshotBySourceAndHash.has(`crossref:${hash}`) ||
-          !snapshotBySourceAndHash.has(`openalex:${hash}`)
+          !snapshotBySourceAndHash.has(`openalex:${hash}`) ||
+          needsJournalLookup
         );
       })
       .slice(0, limit);
@@ -79,8 +89,10 @@ export async function POST(request: Request) {
       const queryHash = createHash("sha256").update(row.title).digest("hex");
       const crossrefKey = `crossref:${queryHash}`;
       const openalexKey = `openalex:${queryHash}`;
+      const letpubKey = `letpub:${queryHash}`;
       const existingCrossref = snapshotBySourceAndHash.get(crossrefKey);
       const existingOpenAlex = snapshotBySourceAndHash.get(openalexKey);
+      const existingLetPub = snapshotBySourceAndHash.get(letpubKey);
 
       let rowFailed = false;
       const results = await Promise.allSettled([
@@ -125,7 +137,38 @@ export async function POST(request: Request) {
           titleMatched?: boolean;
           venue?: string | null;
           type?: string | null;
+          issn?: string[];
         }>(snapshotBySourceAndHash.get(crossrefKey));
+        if (!existingLetPub && crossrefInfo?.titleMatched && crossrefInfo.type === "journal-article") {
+          const issn = crossrefInfo.issn?.[0];
+          if (issn) {
+            try {
+              const found = await lookupLetPubByIssn(issn);
+              const snapshot = {
+                source: "letpub" as const,
+                query_hash: queryHash,
+                response: JSON.stringify(found),
+              };
+              db.prepare(
+                "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES (?, ?, ?)",
+              ).run(snapshot.source, snapshot.query_hash, snapshot.response);
+              snapshotBySourceAndHash.set(letpubKey, snapshot);
+            } catch {
+              rowFailed = true;
+              failed += 1;
+            }
+          } else {
+            const snapshot = {
+              source: "letpub" as const,
+              query_hash: queryHash,
+              response: JSON.stringify({ status: "missing-issn" }),
+            };
+            db.prepare(
+              "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES (?, ?, ?)",
+            ).run(snapshot.source, snapshot.query_hash, snapshot.response);
+            snapshotBySourceAndHash.set(letpubKey, snapshot);
+          }
+        }
         const openAlexInfo = parseSnapshot<{
           titleMatched?: boolean;
           venue?: string | null;

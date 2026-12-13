@@ -8,7 +8,7 @@ import {
   type HalvingPaper,
 } from "@/lib/halving";
 import { callChat, type LlmMode } from "@/lib/llm";
-import { classifyCcfVenue } from "@/lib/ccf";
+import { createHash } from "node:crypto";
 
 interface PaperRow {
   id: number;
@@ -44,10 +44,27 @@ function loadInbox(): PaperWithVenue[] {
 }
 
 function attachVenue<T extends { id: number }>(items: T[], papers: PaperWithVenue[]) {
-  const venueById = new Map(papers.map((paper) => [paper.id, paper.venue]));
+  const metricsById = new Map<number, { jcrQuartile: string | null; impactFactor: string | null; dataYear: string | null }>();
+  const db = getDb();
+  const snapshots = db
+    .prepare("SELECT query_hash, response FROM fetch_snapshots WHERE source = 'letpub' ORDER BY id")
+    .all() as unknown as { query_hash: string; response: string }[];
+  const snapshotByHash = new Map(snapshots.map((snapshot) => [snapshot.query_hash, snapshot.response]));
+  for (const paper of papers) {
+    try {
+      const snapshot = snapshotByHash.get(createHash("sha256").update(paper.title).digest("hex"));
+      const value = snapshot ? JSON.parse(snapshot) as { matched?: boolean; jcrQuartile?: string; impactFactorLabel?: string; dataYear?: string } : null;
+      metricsById.set(paper.id, {
+        jcrQuartile: value?.matched ? value.jcrQuartile ?? null : null,
+        impactFactor: value?.matched ? value.impactFactorLabel ?? null : null,
+        dataYear: value?.matched ? value.dataYear ?? null : null,
+      });
+    } catch {
+      metricsById.set(paper.id, { jcrQuartile: null, impactFactor: null, dataYear: null });
+    }
+  }
   return items.map((item) => {
-    const venue = venueById.get(item.id) ?? null;
-    return { ...item, venue, ccf: classifyCcfVenue(venue) };
+    return { ...item, ...metricsById.get(item.id) };
   });
 }
 

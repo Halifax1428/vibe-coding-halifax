@@ -36,7 +36,7 @@ export interface LlmCall {
 /** 一行 = 一次外部抓取，用于离线快照 */
 export interface FetchSnapshot {
   id: number;
-  source: "arxiv" | "openalex";
+  source: "arxiv" | "openalex" | "crossref" | "letpub";
   queryHash: string;
   response: string;
   fetchedAt: string;
