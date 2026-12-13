@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ModeSwitch } from "@/components/ModeSwitch";
+import { ccfClassificationLabel, type CcfClassification, type CcfRank } from "@/lib/ccf";
 import { useMode } from "@/lib/useMode";
 
 interface Paper {
@@ -10,6 +11,20 @@ interface Paper {
   arxivId: string;
   title: string;
   published: string;
+  venue: string | null;
+  venueEnrichmentStatus: "pending" | "matched" | "no-venue" | "unmatched" | "conflict";
+  publication: {
+    doi: string | null;
+    type: string | null;
+    venue: string | null;
+    issn: string[];
+    publisher: string | null;
+    year: number | null;
+    crossrefStatus: "pending" | "matched" | "no-venue" | "unmatched";
+    openalexStatus: "pending" | "matched" | "no-venue" | "unmatched";
+    venueConflict: boolean;
+  };
+  ccf: CcfClassification;
   status: string;
   hasCode: boolean;
   codeUrl: string | null;
@@ -60,6 +75,7 @@ export default function PapersPage() {
   const [queryDraft, setQueryDraft] = useState("");
   const [preferCodeDraft, setPreferCodeDraft] = useState(true);
   const [onlyCode, setOnlyCode] = useState(false);
+  const [ccfFilter, setCcfFilter] = useState<"all" | CcfRank | "unclassified">("all");
 
   useEffect(() => {
     let alive = true;
@@ -141,7 +157,12 @@ export default function PapersPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setToast(body.note ?? `已补全 ${body.updated}/${body.checked} 篇`);
+      setToast(
+        body.note ??
+          (body.checked === 0
+            ? "没有待处理论文；可继续抓取新论文"
+            : `本批处理 ${body.processed}/${body.checked} 篇，来源写入 ${body.updated} 篇，无出版来源 ${body.noVenue} 篇，未匹配 ${body.unmatched} 篇，来源冲突 ${body.conflicts} 篇，失败 ${body.failed} 篇`),
+      );
       const listRes = await fetch("/api/papers");
       const listBody = await listRes.json();
       if (listRes.ok) setData(listBody);
@@ -178,13 +199,17 @@ export default function PapersPage() {
   }, []);
 
   const papers = useMemo(() => {
-    const list = (data?.papers ?? []).filter((p) => (onlyCode ? p.hasCode : true));
+    const list = (data?.papers ?? []).filter((p) => {
+      if (onlyCode && !p.hasCode) return false;
+      if (ccfFilter === "all") return true;
+      return ccfFilter === "unclassified" ? !p.ccf.rank : p.ccf.rank === ccfFilter;
+    });
     const k = keyword.trim().toLowerCase();
     if (!k) return list;
     return list.filter(
       (p) => p.title.toLowerCase().includes(k) || p.arxivId.toLowerCase().includes(k),
     );
-  }, [data, keyword, onlyCode]);
+  }, [data, keyword, onlyCode, ccfFilter]);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -278,7 +303,9 @@ export default function PapersPage() {
           <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-600">
             <p className="font-medium text-zinc-800">数据源现状</p>
             <p>· arXiv：抓取入口，含摘要与 comment，可识别 GitHub / GitLab / HuggingFace 代码链接。</p>
-            <p>· OpenAlex：补 venue 与引用数。</p>
+            <p>· Crossref：按精确标题核对 DOI、出版来源、类型、ISSN、出版社和出版年。</p>
+            <p>· OpenAlex：按精确标题核对出版来源与引用数；来源不一致时保留差异，不自动选边。</p>
+            <p>· 影响因子：当前不自动采集，期刊需人工到 LetPub 查询并核验年份；会议不适用期刊 JIF。</p>
             <p>
               · Google Scholar：<span className="text-amber-700">没有公开 API</span>，无法抓取；详情页提供跳转链接。
             </p>
@@ -323,6 +350,18 @@ export default function PapersPage() {
         >
           {onlyCode ? "只看有代码 ✓" : "只看有代码"}
         </button>
+        <select
+          aria-label="按 CCF 来源等级筛选"
+          value={ccfFilter}
+          onChange={(event) => setCcfFilter(event.target.value as "all" | CcfRank | "unclassified")}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+        >
+          <option value="all">全部 CCF 等级</option>
+          <option value="A">CCF A</option>
+          <option value="B">CCF B</option>
+          <option value="C">CCF C</option>
+          <option value="unclassified">未分类 / 来源待补全</option>
+        </select>
       </div>
 
       {loading && (
@@ -383,6 +422,41 @@ export default function PapersPage() {
                       有代码 {p.codeUrl ? `· ${p.codeUrl.replace(/^https?:\/\//, "").split("/")[0]}` : ""}
                     </span>
                   )}
+                </p>
+                <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className={p.publication.venueConflict ? "text-amber-700" : "text-zinc-500"}>
+                    {p.publication.venueConflict
+                      ? "Crossref / OpenAlex 来源冲突，需人工核验"
+                      : p.venue ??
+                      (p.venueEnrichmentStatus === "no-venue"
+                        ? "未发现出版来源（已检索）"
+                        : p.venueEnrichmentStatus === "unmatched"
+                          ? "Crossref / OpenAlex 未精确匹配"
+                          : "来源待补全")}
+                  </span>
+                  {p.publication.type === "journal-article" && (
+                    <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700 ring-1 ring-violet-200">
+                      期刊 · JIF 未核验
+                    </span>
+                  )}
+                  {p.publication.type === "proceedings-article" && (
+                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200">
+                      会议论文 · 不适用期刊 JIF
+                    </span>
+                  )}
+                  {p.publication.doi && (
+                    <span className="font-mono text-zinc-500">DOI {p.publication.doi}</span>
+                  )}
+                  <span
+                    title={`${p.ccf.edition}${p.ccf.field ? ` · ${p.ccf.field} · ${p.ccf.type}` : ""}`}
+                    className={`rounded-full px-2 py-0.5 ring-1 ${
+                      p.ccf.rank
+                        ? "bg-sky-50 text-sky-700 ring-sky-200"
+                        : "bg-zinc-100 text-zinc-500 ring-zinc-200"
+                    }`}
+                  >
+                    {ccfClassificationLabel(p.ccf)}
+                  </span>
                 </p>
               </Link>
             </li>

@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ScorePanel } from "@/components/ScorePanel";
 import { getDb } from "@/lib/db";
+import { publicationVenuesMatch } from "@/lib/publication";
 
 interface Row {
   id: number;
@@ -16,6 +18,22 @@ interface Row {
   comment: string | null;
   code_url: string | null;
   has_code: number | null;
+}
+
+interface CrossrefMetadata {
+  titleMatched?: boolean;
+  doi?: string | null;
+  venue?: string | null;
+  type?: string | null;
+  issn?: string[];
+  publisher?: string | null;
+  year?: number | null;
+}
+
+interface OpenAlexMetadata {
+  titleMatched?: boolean;
+  venue?: string | null;
+  citedBy?: number | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -49,6 +67,37 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
   if (!row) notFound();
 
   const authors: string[] = JSON.parse(row.authors || "[]");
+  const titleHash = createHash("sha256").update(row.title).digest("hex");
+  const crossrefSnapshot = db
+    .prepare(
+      "SELECT response FROM fetch_snapshots WHERE source = 'crossref' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+    )
+    .get(titleHash) as { response: string } | undefined;
+  const openAlexSnapshot = db
+    .prepare(
+      "SELECT response FROM fetch_snapshots WHERE source = 'openalex' AND query_hash = ? ORDER BY id DESC LIMIT 1",
+    )
+    .get(titleHash) as { response: string } | undefined;
+  let publication: CrossrefMetadata | null = null;
+  let openAlexPublication: OpenAlexMetadata | null = null;
+  try {
+    if (crossrefSnapshot) publication = JSON.parse(crossrefSnapshot.response) as CrossrefMetadata;
+  } catch {
+    publication = null;
+  }
+  try {
+    if (openAlexSnapshot) openAlexPublication = JSON.parse(openAlexSnapshot.response) as OpenAlexMetadata;
+  } catch {
+    openAlexPublication = null;
+  }
+  if (!publication?.titleMatched) publication = null;
+  if (!openAlexPublication?.titleMatched) openAlexPublication = null;
+  const isJournal = publication?.type === "journal-article";
+  const letPubVenue = publication?.venue ?? row.venue;
+  const sourceConflict =
+    !!publication?.venue &&
+    !!openAlexPublication?.venue &&
+    !publicationVenuesMatch(publication.venue, openAlexPublication.venue);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -99,6 +148,75 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
             {row.comment}
           </p>
         )}
+
+        <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+          <h2 className="text-sm font-medium text-zinc-900">出版来源与指标</h2>
+          {publication ? (
+            <div className="mt-3 space-y-2 text-sm text-zinc-600">
+              <p>
+                Crossref 精确标题匹配（唯一期刊/会议候选）
+                {publication.type ? ` · ${publication.type}` : ""}
+                {publication.year ? ` · ${publication.year}` : ""}
+              </p>
+              {publication.venue && <p>出版来源：{publication.venue}</p>}
+              {openAlexPublication?.venue && (
+                <p>OpenAlex 来源：{openAlexPublication.venue}</p>
+              )}
+              {publication.doi && (
+                <p>
+                  DOI：
+                  <a
+                    href={`https://doi.org/${encodeURIComponent(publication.doi)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-sky-700 hover:text-sky-800"
+                  >
+                    {publication.doi} ↗
+                  </a>
+                </p>
+              )}
+              {publication.issn?.length ? <p>ISSN：{publication.issn.join(" · ")}</p> : null}
+              {publication.publisher && <p>出版社：{publication.publisher}</p>}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-zinc-500">Crossref 暂无精确匹配记录；不据此推断论文质量。</p>
+          )}
+          {sourceConflict && (
+            <p className="mt-2 text-xs text-amber-700">
+              Crossref 与 OpenAlex 来源不一致；未自动写入任一来源，请人工核验。
+            </p>
+          )}
+          {isJournal ? (
+            <p className="mt-3 text-xs text-amber-700">
+              影响因子（JIF）未自动核验。请按期刊名称
+              {letPubVenue ? `“${letPubVenue}”` : ""}
+              {" "}
+              <a
+                href="https://www.letpub.com.cn/index.php?page=journalapp"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2"
+              >
+                前往 LetPub 人工查询 ↗
+              </a>
+              ，并确认指标年份与期刊名称。
+            </p>
+          ) : publication?.type === "proceedings-article" ? (
+            <p className="mt-3 text-xs text-zinc-500">会议论文不适用期刊影响因子（JIF）。</p>
+          ) : (
+            <p className="mt-3 text-xs text-zinc-500">
+              出版类型尚未核验；不显示期刊 JIF，避免把会议或其他出版物误判为期刊。
+            </p>
+          )}
+          {!sourceConflict &&
+            publication?.venue &&
+            row.venue &&
+            !publicationVenuesMatch(publication.venue, row.venue) && (
+              <p className="mt-2 text-xs text-amber-700">
+                已有来源记录与 Crossref 来源不同；现有来源保持不变，需人工核验。
+              </p>
+            )}
+        </section>
 
         <section className="mt-8">
           <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">摘要</h2>

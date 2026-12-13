@@ -12,6 +12,7 @@ export interface ArxivPaper {
   published: string;
   authors: string[];
   comment: string;
+  journalRef: string;
   /** 摘要或 comment 里出现的代码库地址（GitHub / GitLab / HuggingFace） */
   codeUrl: string | null;
   hasCode: boolean;
@@ -29,8 +30,22 @@ export function normalizeArxivId(id: string): string {
 }
 
 function pick(block: string, tag: string): string {
-  const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`));
+  const m = block.match(new RegExp(`<(?:(?:[\\w.-]+):)?${tag}[^>]*>([\\s\\S]*?)</(?:(?:[\\w.-]+):)?${tag}>`));
   return m ? m[1].trim() : "";
+}
+
+function decodeXml(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+    if (code[0] !== "#") {
+      return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[code.toLowerCase()] ?? entity;
+    }
+    const point = code[1].toLowerCase() === "x"
+      ? Number.parseInt(code.slice(2), 16)
+      : Number.parseInt(code.slice(1), 10);
+    return Number.isInteger(point) && point >= 0 && point <= 0x10ffff
+      ? String.fromCodePoint(point)
+      : entity;
+  });
 }
 
 function detectCode(comment: string, abstract: string): string | null {
@@ -49,6 +64,7 @@ export function parseAtom(xml: string): ArxivPaper[] {
     const abstract = pick(e, "summary").replace(/\s+/g, " ");
     const published = pick(e, "published");
     const comment = pick(e, "comment").replace(/\s+/g, " ");
+    const journalRef = decodeXml(pick(e, "journal_ref")).replace(/\s+/g, " ");
     const authors = [...e.matchAll(/<name>([^<]+)<\/name>/g)].map((m) => m[1].trim()).slice(0, 8);
 
     if (!arxivId || !title) continue;
@@ -61,6 +77,7 @@ export function parseAtom(xml: string): ArxivPaper[] {
       published,
       authors,
       comment,
+      journalRef,
       codeUrl,
       hasCode: Boolean(codeUrl),
     });
@@ -78,7 +95,7 @@ export async function fetchArxiv(query: string): Promise<{ raw: string; papers: 
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
       const res = await fetch(buildArxivUrl(query), {
-        headers: { "user-agent": "海洲/0.1 (reproducible research demo)" },
+        headers: { "user-agent": "Haizhou/0.1 (reproducible research demo)" },
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

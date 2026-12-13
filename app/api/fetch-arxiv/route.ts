@@ -2,18 +2,20 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb, getSettings } from "@/lib/db";
 import { fetchArxiv, parseAtom, type ArxivPaper } from "@/lib/arxiv";
+import { resolveCcfVenueFromReference } from "@/lib/ccf";
 
 function insertMany(papers: ArxivPaper[]): { added: number; total: number } {
   const db = getDb();
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM papers").get() as { n: number }).n;
 
-  // UPSERT：已存在的论文只回填 comment / code_url / has_code，不动 status 与 title。
+  // UPSERT：已存在的论文只回填元数据，不动 status 与 title。
   // 这样"给老数据补代码链接"不需要清库重灌。
   const stmt = db.prepare(
     `INSERT INTO papers
-       (arxiv_id, title, abstract, published, authors, status, source, comment, code_url, has_code)
-     VALUES (?, ?, ?, ?, ?, 'inbox', 'arxiv', ?, ?, ?)
+       (arxiv_id, title, abstract, published, authors, status, source, venue, comment, code_url, has_code)
+     VALUES (?, ?, ?, ?, ?, 'inbox', 'arxiv', ?, ?, ?, ?)
      ON CONFLICT(arxiv_id) DO UPDATE SET
+       venue     = COALESCE(papers.venue, excluded.venue),
        comment  = excluded.comment,
        code_url = excluded.code_url,
        has_code = excluded.has_code`,
@@ -27,6 +29,7 @@ function insertMany(papers: ArxivPaper[]): { added: number; total: number } {
       p.abstract,
       p.published,
       JSON.stringify(p.authors),
+      resolveCcfVenueFromReference(p.journalRef),
       p.comment,
       p.codeUrl,
       p.hasCode ? 1 : 0,

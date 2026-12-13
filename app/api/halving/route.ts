@@ -8,6 +8,7 @@ import {
   type HalvingPaper,
 } from "@/lib/halving";
 import { callChat, type LlmMode } from "@/lib/llm";
+import { classifyCcfVenue } from "@/lib/ccf";
 
 interface PaperRow {
   id: number;
@@ -15,6 +16,7 @@ interface PaperRow {
   title: string;
   abstract: string;
   published: string;
+  venue: string | null;
 }
 
 interface DecisionRow {
@@ -24,10 +26,12 @@ interface DecisionRow {
   eliminated: string;
 }
 
-function loadInbox(): HalvingPaper[] {
+type PaperWithVenue = HalvingPaper & { venue: string | null };
+
+function loadInbox(): PaperWithVenue[] {
   const db = getDb();
   const rows = db
-    .prepare("SELECT id, arxiv_id, title, abstract, published FROM papers WHERE status = 'inbox' ORDER BY id")
+    .prepare("SELECT id, arxiv_id, title, abstract, published, venue FROM papers WHERE status = 'inbox' ORDER BY id")
     .all() as unknown as PaperRow[];
   return rows.map((r) => ({
     id: r.id,
@@ -35,7 +39,16 @@ function loadInbox(): HalvingPaper[] {
     title: r.title,
     abstract: r.abstract,
     published: r.published,
+    venue: r.venue,
   }));
+}
+
+function attachVenue<T extends { id: number }>(items: T[], papers: PaperWithVenue[]) {
+  const venueById = new Map(papers.map((paper) => [paper.id, paper.venue]));
+  return items.map((item) => {
+    const venue = venueById.get(item.id) ?? null;
+    return { ...item, venue, ccf: classifyCcfVenue(venue) };
+  });
 }
 
 function loadDecisions(): DecisionRow[] {
@@ -72,21 +85,32 @@ function buildState() {
   if (converged) {
     return {
       ...base,
-      convergedPapers: remaining.map((p) => ({
+      convergedPapers: attachVenue(remaining.map((p) => ({
         id: p.id,
         arxivId: p.arxivId,
         title: p.title,
         published: p.published,
-      })),
+      })), remaining),
       halves: null,
     };
   }
 
   const { A, B } = splitHalves(remaining);
+  const halfA = describeHalf(A, "A");
+  const halfB = describeHalf(B, "B");
   return {
     ...base,
     convergedPapers: null,
-    halves: [describeHalf(A, "A"), describeHalf(B, "B")],
+    halves: [
+      {
+        ...halfA,
+        reps: attachVenue(halfA.reps, remaining),
+      },
+      {
+        ...halfB,
+        reps: attachVenue(halfB.reps, remaining),
+      },
+    ],
   };
 }
 

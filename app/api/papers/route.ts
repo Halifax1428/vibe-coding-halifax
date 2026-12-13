@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
 import { NextResponse, connection } from "next/server";
 import { getDb, isReplayMode } from "@/lib/db";
+import { classifyCcfVenue } from "@/lib/ccf";
+import { publicationVenuesMatch } from "@/lib/publication";
 
 // 注意：next.config.ts 已开启 cacheComponents，此文件不能写 export const dynamic。
 // 两者互斥，会报 "Route segment config dynamic is not compatible with nextConfig.cacheComponents"。
@@ -26,6 +29,32 @@ export interface PaperRow {
   has_code: number | null;
 }
 
+type SourceStatus = "pending" | "matched" | "no-venue" | "unmatched";
+
+interface CrossrefSnapshot {
+  titleMatched?: boolean;
+  doi?: string | null;
+  venue?: string | null;
+  type?: string | null;
+  issn?: string[];
+  publisher?: string | null;
+  year?: number | null;
+}
+
+interface OpenAlexSnapshot {
+  titleMatched?: boolean;
+  venue?: string | null;
+  citedBy?: number | null;
+}
+
+function sourceStatus(
+  snapshot: { titleMatched?: boolean; venue?: string | null } | undefined,
+): SourceStatus {
+  if (!snapshot) return "pending";
+  if (!snapshot.titleMatched) return "unmatched";
+  return snapshot.venue ? "matched" : "no-venue";
+}
+
 export async function GET() {
   try {
     // 必须：否则构建期会把查询结果固化成静态响应
@@ -35,24 +64,85 @@ export async function GET() {
     const rows = db
       .prepare("SELECT * FROM papers ORDER BY published DESC")
       .all() as unknown as PaperRow[];
+    const snapshotsByHash = new Map<
+      string,
+      { crossref?: CrossrefSnapshot; openalex?: OpenAlexSnapshot }
+    >();
+    const snapshots = db.prepare(
+      "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex') ORDER BY id",
+    ).all() as unknown as {
+        source: "crossref" | "openalex";
+        query_hash: string;
+        response: string;
+      }[];
+    for (const row of snapshots) {
+      const current = snapshotsByHash.get(row.query_hash) ?? {};
+      try {
+        const response = JSON.parse(row.response) as CrossrefSnapshot & OpenAlexSnapshot;
+        if (row.source === "crossref") current.crossref = response;
+        else current.openalex = response;
+        snapshotsByHash.set(row.query_hash, current);
+      } catch {
+        snapshotsByHash.set(row.query_hash, current);
+      }
+    }
 
-    const papers = rows.map((r) => ({
-      id: r.id,
-      arxivId: r.arxiv_id,
-      title: r.title,
-      abstract: r.abstract,
-      published: r.published,
-      authors: JSON.parse(r.authors || "[]") as string[],
-      status: r.status,
-      source: r.source,
-      venue: r.venue,
-      citedBy: r.cited_by,
-      relevance: r.relevance,
-      createdAt: r.created_at,
-      comment: r.comment ?? "",
-      codeUrl: r.code_url,
-      hasCode: (r.has_code ?? 0) === 1,
-    }));
+    const papers = rows.map((r) => {
+      const queryHash = createHash("sha256").update(r.title).digest("hex");
+      const snapshot = snapshotsByHash.get(queryHash);
+      const crossref = snapshot?.crossref;
+      const openalex = snapshot?.openalex;
+      const crossrefVenue =
+        crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
+      const openalexVenue =
+        openalex?.titleMatched && typeof openalex.venue === "string" ? openalex.venue : null;
+      const venueConflict =
+        crossrefVenue !== null &&
+        openalexVenue !== null &&
+        !publicationVenuesMatch(crossrefVenue, openalexVenue);
+      const crossrefStatus = sourceStatus(crossref);
+      const openalexStatus = sourceStatus(openalex);
+      const venueEnrichmentStatus = venueConflict
+        ? "conflict"
+        : r.venue || crossrefStatus === "matched" || openalexStatus === "matched"
+          ? "matched"
+          : crossrefStatus === "pending" || openalexStatus === "pending"
+            ? "pending"
+            : crossrefStatus === "no-venue" || openalexStatus === "no-venue"
+              ? "no-venue"
+              : "unmatched";
+
+      return {
+        id: r.id,
+        arxivId: r.arxiv_id,
+        title: r.title,
+        abstract: r.abstract,
+        published: r.published,
+        authors: JSON.parse(r.authors || "[]") as string[],
+        status: r.status,
+        source: r.source,
+        venue: r.venue,
+        venueEnrichmentStatus,
+        publication: {
+          doi: crossref?.titleMatched ? crossref.doi ?? null : null,
+          type: crossref?.titleMatched ? crossref.type ?? null : null,
+          venue: crossrefVenue,
+          issn: crossref?.titleMatched ? crossref.issn ?? [] : [],
+          publisher: crossref?.titleMatched ? crossref.publisher ?? null : null,
+          year: crossref?.titleMatched ? crossref.year ?? null : null,
+          crossrefStatus,
+          openalexStatus,
+          venueConflict,
+        },
+        ccf: classifyCcfVenue(r.venue),
+        citedBy: r.cited_by,
+        relevance: r.relevance,
+        createdAt: r.created_at,
+        comment: r.comment ?? "",
+        codeUrl: r.code_url,
+        hasCode: (r.has_code ?? 0) === 1,
+      };
+    });
 
     const byStatus = db
       .prepare("SELECT status, COUNT(*) AS n FROM papers GROUP BY status")

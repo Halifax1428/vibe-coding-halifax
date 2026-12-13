@@ -45,7 +45,9 @@ yarn-error.log*
 next-env.d.ts
 
 # PaperDaily
-/data/
+/data/*
+# CCF classification catalog is application source data, not the local database.
+!/data/ccf-venues.json
 # 种子数据必须提交，否则评委 clone 下来是空库（docs/11 第六节）
 !seed/*.json
 !seed/*.db

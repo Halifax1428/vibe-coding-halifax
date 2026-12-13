@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ccfClassificationLabel, type CcfClassification } from "@/lib/ccf";
 import { useMode } from "@/lib/useMode";
 
 interface Rep {
@@ -9,6 +10,8 @@ interface Rep {
   arxivId: string;
   title: string;
   published: string;
+  venue: string | null;
+  ccf: CcfClassification;
 }
 
 interface Half {
@@ -249,6 +252,12 @@ export default function HalvingPage() {
                   <p className="mt-1 font-mono text-[11px] text-zinc-500">
                     {p.arxivId} · {p.published.slice(0, 10)}
                   </p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                    <span>{p.venue ?? "来源待补全"}</span>
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600 ring-1 ring-zinc-200">
+                      {ccfClassificationLabel(p.ccf)}
+                    </span>
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -385,8 +394,14 @@ export default function HalvingPage() {
                     <p className="text-[11px] uppercase tracking-wider text-zinc-400">代表作</p>
                     <ul className="mt-2 space-y-1.5">
                       {half.reps.map((r) => (
-                        <li key={r.id} className="line-clamp-2 text-xs leading-snug text-zinc-400">
-                          {r.title}
+                        <li key={r.id} className="text-xs leading-snug text-zinc-500">
+                          <span className="line-clamp-2">{r.title}</span>
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span>{r.venue ?? "来源待补全"}</span>
+                            <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 ring-1 ring-zinc-200">
+                              {ccfClassificationLabel(r.ccf)}
+                            </span>
+                          </span>
                         </li>
                       ))}
                     </ul>

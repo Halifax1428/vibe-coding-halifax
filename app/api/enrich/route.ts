@@ -2,10 +2,27 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { lookupByTitle } from "@/lib/openalex";
+import { lookupCrossrefByTitle } from "@/lib/crossref";
+import { publicationVenuesMatch } from "@/lib/publication";
 
 interface Row {
   id: number;
   title: string;
+}
+
+interface SnapshotRow {
+  source: "crossref" | "openalex";
+  query_hash: string;
+  response: string;
+}
+
+function parseSnapshot<T>(snapshot: SnapshotRow | undefined): T | null {
+  if (!snapshot) return null;
+  try {
+    return JSON.parse(snapshot.response) as T;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: Request) {
@@ -19,41 +36,150 @@ export async function POST(request: Request) {
         mode,
         checked: 0,
         updated: 0,
-        note: "离线模式不发外部请求，补全已跳过（已有 venue 的数据仍会显示）",
+        processed: 0,
+        unmatched: 0,
+        noVenue: 0,
+        conflicts: 0,
+        failed: 0,
+        note: "离线模式不发外部请求，来源核验已跳过（已有 venue 的数据仍会显示）",
       });
     }
 
     const db = getDb();
-    const rows = db
-      .prepare("SELECT id, title FROM papers WHERE venue IS NULL ORDER BY id LIMIT ?")
-      .all(limit) as unknown as Row[];
+    const snapshots = (db
+      .prepare(
+        "SELECT source, query_hash, response FROM fetch_snapshots WHERE source IN ('crossref', 'openalex') ORDER BY id DESC",
+      )
+      .all() as unknown as SnapshotRow[]);
+    const snapshotBySourceAndHash = new Map<string, SnapshotRow>();
+    for (const snapshot of snapshots) {
+      const key = `${snapshot.source}:${snapshot.query_hash}`;
+      if (!snapshotBySourceAndHash.has(key)) snapshotBySourceAndHash.set(key, snapshot);
+    }
+    const rows = (db
+      .prepare("SELECT id, title FROM papers ORDER BY id")
+      .all() as unknown as Row[])
+      .filter((row) => {
+        const hash = createHash("sha256").update(row.title).digest("hex");
+        return (
+          !snapshotBySourceAndHash.has(`crossref:${hash}`) ||
+          !snapshotBySourceAndHash.has(`openalex:${hash}`)
+        );
+      })
+      .slice(0, limit);
 
     let updated = 0;
+    let processed = 0;
+    let unmatched = 0;
+    let noVenue = 0;
+    let conflicts = 0;
     let failed = 0;
 
     for (const row of rows) {
-      try {
-        const info = await lookupByTitle(row.title);
-        if (info.venue || typeof info.citedBy === "number") {
-          db.prepare("UPDATE papers SET venue = ?, cited_by = ? WHERE id = ?").run(
-            info.venue,
-            info.citedBy,
-            row.id,
-          );
-          updated += 1;
-        }
-        db.prepare(
-          "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES ('openalex', ?, ?)",
-        ).run(
-          createHash("sha256").update(row.title).digest("hex"),
-          JSON.stringify(info),
-        );
-      } catch {
+      const queryHash = createHash("sha256").update(row.title).digest("hex");
+      const crossrefKey = `crossref:${queryHash}`;
+      const openalexKey = `openalex:${queryHash}`;
+      const existingCrossref = snapshotBySourceAndHash.get(crossrefKey);
+      const existingOpenAlex = snapshotBySourceAndHash.get(openalexKey);
+
+      let rowFailed = false;
+      const results = await Promise.allSettled([
+        existingCrossref ? Promise.resolve(null) : lookupCrossrefByTitle(row.title),
+        existingOpenAlex ? Promise.resolve(null) : lookupByTitle(row.title),
+      ]);
+      const [crossrefResult, openAlexResult] = results;
+      const crossref =
+        crossrefResult.status === "fulfilled" ? crossrefResult.value : null;
+      const openalex =
+        openAlexResult.status === "fulfilled" ? openAlexResult.value : null;
+      if (crossrefResult.status === "rejected" || openAlexResult.status === "rejected") {
+        rowFailed = true;
         failed += 1;
+      }
+
+      try {
+        if (crossref) {
+          const snapshot = {
+            source: "crossref" as const,
+            query_hash: queryHash,
+            response: JSON.stringify(crossref),
+          };
+          db.prepare(
+            "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES (?, ?, ?)",
+          ).run(snapshot.source, snapshot.query_hash, snapshot.response);
+          snapshotBySourceAndHash.set(crossrefKey, snapshot);
+        }
+        if (openalex) {
+          const snapshot = {
+            source: "openalex" as const,
+            query_hash: queryHash,
+            response: JSON.stringify(openalex),
+          };
+          db.prepare(
+            "INSERT INTO fetch_snapshots (source, query_hash, response) VALUES (?, ?, ?)",
+          ).run(snapshot.source, snapshot.query_hash, snapshot.response);
+          snapshotBySourceAndHash.set(openalexKey, snapshot);
+        }
+
+        const crossrefInfo = parseSnapshot<{
+          titleMatched?: boolean;
+          venue?: string | null;
+          type?: string | null;
+        }>(snapshotBySourceAndHash.get(crossrefKey));
+        const openAlexInfo = parseSnapshot<{
+          titleMatched?: boolean;
+          venue?: string | null;
+          citedBy?: number | null;
+        }>(snapshotBySourceAndHash.get(openalexKey));
+        const crossrefVenue =
+          crossrefInfo?.titleMatched && typeof crossrefInfo.venue === "string"
+            ? crossrefInfo.venue
+            : null;
+        const openAlexVenue =
+          openAlexInfo?.titleMatched && typeof openAlexInfo.venue === "string"
+            ? openAlexInfo.venue
+            : null;
+        const venueConflict =
+          crossrefVenue !== null &&
+          openAlexVenue !== null &&
+          !publicationVenuesMatch(crossrefVenue, openAlexVenue);
+
+        if (venueConflict) {
+          conflicts += 1;
+        } else if (crossrefVenue || openAlexVenue || typeof openAlexInfo?.citedBy === "number") {
+          const result = db
+            .prepare(
+              "UPDATE papers SET venue = COALESCE(venue, ?), cited_by = COALESCE(cited_by, ?) WHERE id = ?",
+            )
+            .run(
+              venueConflict ? null : crossrefVenue ?? openAlexVenue,
+              openAlexInfo?.citedBy ?? null,
+              row.id,
+            );
+          if (result.changes > 0) updated += 1;
+        }
+
+        if (crossrefInfo?.titleMatched || openAlexInfo?.titleMatched) {
+          if (!crossrefVenue && !openAlexVenue) noVenue += 1;
+        } else {
+          unmatched += 1;
+        }
+        if (!rowFailed) processed += 1;
+      } catch {
+        if (!rowFailed) failed += 1;
       }
     }
 
-    return NextResponse.json({ mode, checked: rows.length, updated, failed });
+    return NextResponse.json({
+      mode,
+      checked: rows.length,
+      processed,
+      updated,
+      unmatched,
+      noVenue,
+      conflicts,
+      failed,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: message }, { status: 500 });
