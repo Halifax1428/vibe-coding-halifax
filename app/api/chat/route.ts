@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { chatControl } from "@/lib/chat";
+import { chatControlStream } from "@/lib/chat";
 import type { LlmMode } from "@/lib/llm";
 
 export async function POST(request: Request) {
@@ -37,8 +37,51 @@ export async function POST(request: Request) {
       kept: one("SELECT COUNT(*) AS n FROM papers WHERE status = 'kept'"),
     };
 
-    const reply = await chatControl(messages, mode, stats);
-    return NextResponse.json(reply);
+    const encoder = new TextEncoder();
+    const abortController = new AbortController();
+    const onAbort = () => abortController.abort();
+    request.signal.addEventListener("abort", onAbort, { once: true });
+    if (request.signal.aborted) abortController.abort();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: string, data: unknown) => {
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        };
+        try {
+          send("stage", { label: "正在整理对话与当前论文数据" });
+          send("stage", { label: "正在生成答复" });
+          const reply = await chatControlStream(
+            messages,
+            mode,
+            stats,
+            (text) => send("delta", { text }),
+            abortController.signal,
+          );
+          if (abortController.signal.aborted) return;
+          send("result", reply);
+          controller.close();
+        } catch (error) {
+          if (!abortController.signal.aborted) {
+            const message = error instanceof Error ? error.message : String(error);
+            send("error", { error: message });
+            controller.close();
+          }
+        } finally {
+          request.signal.removeEventListener("abort", onAbort);
+        }
+      },
+      cancel() {
+        abortController.abort();
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        "x-accel-buffering": "no",
+      },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: message }, { status: 500 });

@@ -48,6 +48,9 @@ const SYSTEM_PROMPT = [
   "仅含通用分割技术可迁移 40-59；与立面无关 40 以下。",
 ].join("\n");
 
+const STRONG_SIGNALS = ["facade", "façade", "building", "street view", "aerial", "urban", "parsing", "balcony", "window"];
+const WEAK_SIGNALS = ["segmentation", "semantic", "dataset", "benchmark", "transformer", "diffusion"];
+
 function hashOf(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -62,11 +65,9 @@ export function heuristicScore(paper: { title: string; abstract: string }): {
   reason: string;
 } {
   const text = `${paper.title} ${paper.abstract}`.toLowerCase();
-  const strong = ["facade", "façade", "building", "street view", "aerial", "urban", "parsing", "balcony", "window"];
-  const weak = ["segmentation", "semantic", "dataset", "benchmark", "transformer", "diffusion"];
 
-  const strongHits = strong.filter((w) => text.includes(w));
-  const weakHits = weak.filter((w) => text.includes(w));
+  const strongHits = STRONG_SIGNALS.filter((w) => text.includes(w));
+  const weakHits = WEAK_SIGNALS.filter((w) => text.includes(w));
 
   let score = 38 + strongHits.length * 8 + weakHits.length * 3;
   if (/facade/i.test(paper.title)) score += 12;
@@ -78,6 +79,40 @@ export function heuristicScore(paper: { title: string; abstract: string }): {
       : `未命中立面/建筑领域词，规则估计相关性 ${score}。`;
 
   return { relevance: score, reason };
+}
+
+export function countScoreSignals(paper: { title: string; abstract: string }): number {
+  const text = `${paper.title} ${paper.abstract}`.toLowerCase();
+  return [...STRONG_SIGNALS, ...WEAK_SIGNALS].filter((signal) => text.includes(signal)).length;
+}
+
+function partialJsonString(raw: string, field: string): string | null {
+  const key = new RegExp(`"${field}"\\s*:\\s*"`, "u").exec(raw);
+  if (!key) return null;
+  let value = "";
+  for (let index = key.index + key[0].length; index < raw.length; index += 1) {
+    const character = raw[index];
+    if (character === '"') return value;
+    if (character !== "\\") {
+      value += character;
+      continue;
+    }
+    const escaped = raw[index + 1];
+    if (!escaped) break;
+    const escapes: Record<string, string> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+    if (escaped === "u") {
+      const digits = raw.slice(index + 2, index + 6);
+      if (!/^[\da-f]{4}$/i.test(digits)) break;
+      value += String.fromCharCode(Number.parseInt(digits, 16));
+      index += 5;
+    } else if (escaped in escapes) {
+      value += escapes[escaped];
+      index += 1;
+    } else {
+      break;
+    }
+  }
+  return value;
 }
 
 function getCached(hash: string): { relevance: number; reason: string } | null {
@@ -154,6 +189,91 @@ async function callModel(c: Cfg, prompt: string): Promise<string> {
   }
 }
 
+async function callModelStream(
+  c: Cfg,
+  prompt: string,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 15000);
+  let raw = "";
+  try {
+    const res = await fetch(`${c.base.replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${c.key}`,
+      },
+      body: JSON.stringify({
+        model: c.model,
+        temperature: 0,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: prompt },
+        ],
+        response_format: { type: "json_object" },
+        stream: true,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`HTTP ${res.status}：${body.slice(0, 120)}`);
+    }
+    if (!res.body) throw new Error("模型未返回流式响应");
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let pending = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split(/\r?\n/);
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === "[DONE]") continue;
+        let payload: { choices?: { delta?: { content?: string } }[] };
+        try {
+          payload = JSON.parse(data) as typeof payload;
+        } catch {
+          continue;
+        }
+        const delta = payload.choices?.[0]?.delta?.content;
+        if (typeof delta === "string" && delta) {
+          raw += delta;
+          onDelta(delta);
+        }
+      }
+    }
+    if (pending.startsWith("data:")) {
+      const data = pending.slice(5).trim();
+      if (data && data !== "[DONE]") {
+        const payload = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] };
+        const delta = payload.choices?.[0]?.delta?.content;
+        if (typeof delta === "string" && delta) {
+          raw += delta;
+          onDelta(delta);
+        }
+      }
+    }
+    if (!raw) throw new Error("流式响应里没有 content");
+    return raw;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (controller.signal.aborted) throw new Error("模型调用超时（15 秒）");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
 export async function scorePaper(
   paper: { title: string; abstract: string },
   mode: LlmMode,
@@ -213,6 +333,58 @@ export async function scorePaper(
   }
 }
 
+export async function scorePaperStream(
+  paper: { title: string; abstract: string },
+  mode: LlmMode,
+  signal: AbortSignal,
+  onReason: (text: string) => void,
+): Promise<ScoreResult> {
+  const c = cfg();
+  const prompt = buildPrompt(paper);
+  const liveHash = hashOf(`${c.model}\n${prompt}`);
+  const heuristicHash = hashOf(`heuristic-v1\n${prompt}`);
+
+  if (mode === "replay") {
+    const cached = getCached(liveHash) ?? getCached(heuristicHash);
+    if (cached) return { ...cached, source: "cache", mode, configured: c.configured };
+    const result = heuristicScore(paper);
+    putCache(heuristicHash, "heuristic-v1", prompt, result);
+    return { ...result, source: "heuristic", mode, configured: c.configured, note: "离线模式且无缓存，使用规则打分" };
+  }
+  if (!c.configured) {
+    const result = heuristicScore(paper);
+    putCache(heuristicHash, "heuristic-v1", prompt, result);
+    return { ...result, source: "heuristic", mode, configured: false, note: "未配置 LLM_API_KEY，已降级为规则打分" };
+  }
+  try {
+    let raw = "";
+    let emittedReason = "";
+    const response = await callModelStream(c, prompt, (delta) => {
+      raw += delta;
+      const reason = partialJsonString(raw, "reason");
+      if (reason && reason.startsWith(emittedReason) && reason.length > emittedReason.length) {
+        onReason(reason.slice(emittedReason.length));
+        emittedReason = reason;
+      }
+    }, signal);
+    const parsed = parseJsonLoose(response);
+    putCache(liveHash, c.model, prompt, parsed);
+    return { ...parsed, source: "live", mode, configured: true };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    const result = heuristicScore(paper);
+    putCache(heuristicHash, "heuristic-v1", prompt, result);
+    return {
+      ...result,
+      source: "heuristic",
+      mode,
+      configured: true,
+      note: `模型调用失败，已降级：${message.slice(0, 100)}`,
+    };
+  }
+}
+
 /* ------------------------------------------------------------------ *
  * 通用对话调用：给右侧 AI 面板用。
  * 仍然只有本文件出现 chat/completions —— 架构约束不能破。
@@ -257,6 +429,35 @@ export async function callChat(prompt: string, mode: LlmMode): Promise<ChatTextR
       configured: true,
       note: `模型调用失败，已降级：${message.slice(0, 100)}`,
     };
+  }
+}
+
+export async function callChatStream(
+  prompt: string,
+  mode: LlmMode,
+  onDelta: (text: string) => void,
+  signal: AbortSignal,
+): Promise<ChatTextResult> {
+  const c = cfg();
+  const liveHash = hashOf(`${c.model}\n${prompt}`);
+  const fallbackHash = hashOf(`fallback-chat-v1\n${prompt}`);
+  if (mode === "replay") {
+    const cached = getCachedText(liveHash) ?? getCachedText(fallbackHash);
+    return cached
+      ? { text: cached, source: "cache", configured: c.configured }
+      : { text: "", source: "heuristic", configured: c.configured, note: "离线模式且无缓存" };
+  }
+  if (!c.configured) {
+    return { text: "", source: "heuristic", configured: false, note: "未配置 LLM_API_KEY，使用规则回复" };
+  }
+  try {
+    const raw = await callModelStream(c, prompt, onDelta, signal);
+    putCacheText(liveHash, c.model, prompt, raw);
+    return { text: raw, source: "live", configured: true };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    return { text: "", source: "heuristic", configured: true, note: `模型调用失败，已降级：${message.slice(0, 100)}` };
   }
 }
 

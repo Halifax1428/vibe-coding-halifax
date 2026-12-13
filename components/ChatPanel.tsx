@@ -33,6 +33,41 @@ const SOURCE_LABEL: Record<Reply["source"], string> = {
   heuristic: "规则",
 };
 
+async function readEventStream(
+  response: Response,
+  onEvent: (event: string, data: unknown) => void,
+): Promise<void> {
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+    throw new Error(body.error ?? `HTTP ${response.status}`);
+  }
+  if (!response.body) throw new Error("浏览器未收到流式响应");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let event = "message";
+  let data = "";
+  const dispatch = () => {
+    if (data) onEvent(event, JSON.parse(data) as unknown);
+    event = "message";
+    data = "";
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    const lines = pending.split(/\r?\n/);
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line) dispatch();
+      else if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (done) break;
+  }
+  if (pending.startsWith("data:")) data += pending.slice(5).trim();
+  dispatch();
+}
+
 export function ChatPanel() {
   const router = useRouter();
   const [mode] = useMode();
@@ -45,11 +80,15 @@ export function ChatPanel() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [streamingText, setStreamingText] = useState("");
+  const [stages, setStages] = useState<string[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => requestRef.current?.abort(), [mode]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, busy]);
+  }, [messages, busy, stages, streamingText]);
 
   async function send(text: string) {
     const content = text.trim();
@@ -60,6 +99,10 @@ export function ChatPanel() {
     setInput("");
     setBusy(true);
     setError(null);
+    setStreamingText("");
+    setStages([]);
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     try {
       const res = await fetch("/api/chat", {
@@ -69,29 +112,41 @@ export function ChatPanel() {
           mode,
           messages: next.map((m) => ({ role: m.role, content: m.content })),
         }),
+        signal: controller.signal,
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-
-      const reply = body as Reply;
+      let reply: Reply | null = null;
+      await readEventStream(res, (event, data) => {
+        if (event === "stage") {
+          setStages((current) => [...current, (data as { label: string }).label]);
+        } else if (event === "delta") {
+          setStreamingText((current) => current + (data as { text: string }).text);
+        } else if (event === "result") {
+          reply = data as Reply;
+        } else if (event === "error") {
+          throw new Error((data as { error: string }).error);
+        }
+      });
+      if (!reply) throw new Error("流式响应结束，但没有收到聊天结果");
+      const completedReply = reply as Reply;
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: reply.reply,
-          cards: reply.cards,
-          source: reply.source,
-          note: reply.note,
+          content: completedReply.reply,
+          cards: completedReply.cards,
+          source: completedReply.source,
+          note: completedReply.note,
         },
       ]);
-
-      if (reply.action.type === "navigate") {
-        router.push(reply.action.path);
-      }
+      setStreamingText("");
+      if (completedReply.action.type === "navigate") router.push(completedReply.action.path);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setBusy(false);
+      requestRef.current = null;
     }
   }
 
@@ -143,7 +198,17 @@ export function ChatPanel() {
         {busy && (
           <div className="flex justify-start">
             <div className="rounded-2xl bg-zinc-100 px-3 py-2 text-sm text-zinc-500">
-              <span className="animate-pulse">思考中…</span>
+              {streamingText ? (
+                <p className="whitespace-pre-wrap text-zinc-800" aria-live="polite">{streamingText}<span className="animate-pulse">▍</span></p>
+              ) : (
+                <div aria-live="polite">
+                  {stages.map((stage, index) => (
+                    <p key={`${index}-${stage}`} className={index === stages.length - 1 ? "animate-pulse" : ""}>
+                      {index === stages.length - 1 ? "● " : "✓ "}{stage}
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

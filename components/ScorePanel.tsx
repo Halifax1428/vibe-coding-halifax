@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMode } from "@/lib/useMode";
 
 interface ScoreResponse {
@@ -30,29 +30,89 @@ function scoreColor(v: number) {
   return "text-zinc-400";
 }
 
+async function readEventStream(
+  response: Response,
+  onEvent: (event: string, data: unknown) => void,
+): Promise<void> {
+  if (!response.ok) {
+    const body = (await response.json()) as { error?: string };
+    throw new Error(body.error ?? `HTTP ${response.status}`);
+  }
+  if (!response.body) throw new Error("浏览器未收到流式响应");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let event = "message";
+  let data = "";
+  const dispatch = () => {
+    if (data) onEvent(event, JSON.parse(data) as unknown);
+    event = "message";
+    data = "";
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    const lines = pending.split(/\r?\n/);
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line) dispatch();
+      else if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (done) break;
+  }
+  if (pending.startsWith("data:")) data += pending.slice(5).trim();
+  dispatch();
+}
+
 export function ScorePanel({ paperId }: { paperId: number }) {
   const [mode] = useMode();
   const [result, setResult] = useState<ScoreResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stages, setStages] = useState<string[]>([]);
+  const [streamedReason, setStreamedReason] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => requestRef.current?.abort(), [mode, paperId]);
   async function run() {
     if (loading) return;
     setLoading(true);
     setError(null);
+    setStages([]);
+    setStreamedReason("");
+    setResult(null);
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
       const res = await fetch("/api/score", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ paperId, mode }),
+        signal: controller.signal,
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setResult(body as ScoreResponse);
+      let receivedResult = false;
+      await readEventStream(res, (event, data) => {
+        if (event === "stage") {
+          const stage = data as { label: string };
+          setStages((current) => [...current, stage.label]);
+        } else if (event === "delta") {
+          setStreamedReason((current) => current + (data as { text: string }).text);
+        } else if (event === "result") {
+          setResult(data as ScoreResponse);
+          receivedResult = true;
+        } else if (event === "error") {
+          throw new Error((data as { error: string }).error);
+        }
+      });
+      if (!receivedResult) throw new Error("流式响应结束，但没有收到评分结果");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setLoading(false);
+      requestRef.current = null;
     }
   }
 
@@ -71,8 +131,20 @@ export function ScorePanel({ paperId }: { paperId: number }) {
       </div>
 
       {loading && (
-        <p className="mt-3 animate-pulse text-sm text-zinc-400">
-          AI 正在思考<span className="animate-pulse">…</span>
+        <ol className="mt-3 space-y-1 text-sm text-zinc-500" aria-live="polite">
+          {stages.map((stage, index) => (
+            <li key={`${index}-${stage}`} className="flex items-center gap-2">
+              <span className={index === stages.length - 1 ? "animate-pulse text-sky-600" : "text-emerald-600"}>
+                {index === stages.length - 1 ? "●" : "✓"}
+              </span>
+              {stage}
+            </li>
+          ))}
+        </ol>
+      )}
+      {loading && streamedReason && (
+        <p className="mt-2 border-l-2 border-sky-300 pl-3 text-sm text-zinc-500" aria-live="polite">
+          评分依据生成中：{streamedReason}<span className="animate-pulse">▍</span>
         </p>
       )}
 

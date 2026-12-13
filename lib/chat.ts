@@ -1,4 +1,4 @@
-import { callChat, type LlmMode, type ScoreSource } from "./llm";
+import { callChat, callChatStream, type LlmMode, type ScoreSource } from "./llm";
 
 /**
  * 右侧 AI 面板的"控制协议"。
@@ -101,13 +101,73 @@ export async function chatControl(
   stats: Record<string, number>,
 ): Promise<ChatReply> {
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  return finishChat(await callChat(buildPrompt(messages, stats), mode), lastUser, stats);
+}
+
+function partialReply(raw: string): string | null {
+  const key = /"reply"\s*:\s*"/.exec(raw);
+  if (!key) return null;
+  let value = "";
+  for (let index = key.index + key[0].length; index < raw.length; index += 1) {
+    const character = raw[index];
+    if (character === '"') return value;
+    if (character !== "\\") {
+      value += character;
+      continue;
+    }
+    const escaped = raw[index + 1];
+    if (!escaped) break;
+    const escapes: Record<string, string> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+    if (escaped === "u") {
+      const digits = raw.slice(index + 2, index + 6);
+      if (!/^[\da-f]{4}$/i.test(digits)) break;
+      value += String.fromCharCode(Number.parseInt(digits, 16));
+      index += 5;
+    } else if (escaped in escapes) {
+      value += escapes[escaped];
+      index += 1;
+    } else {
+      break;
+    }
+  }
+  return value;
+}
+
+export async function chatControlStream(
+  messages: { role: string; content: string }[],
+  mode: LlmMode,
+  stats: Record<string, number>,
+  onReplyDelta: (text: string) => void,
+  signal: AbortSignal,
+): Promise<ChatReply> {
+  const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  let raw = "";
+  let emitted = "";
+  const result = await callChatStream(buildPrompt(messages, stats), mode, (delta) => {
+    raw += delta;
+    const partial = partialReply(raw);
+    if (partial && partial.startsWith(emitted) && partial.length > emitted.length) {
+      onReplyDelta(partial.slice(emitted.length));
+      emitted = partial;
+    }
+  }, signal);
+  if (result.text && emitted.length === 0) {
+    const partial = partialReply(result.text);
+    if (partial) onReplyDelta(partial);
+  }
+  return finishChat(result, lastUser, stats);
+}
+
+function finishChat(
+  result: Awaited<ReturnType<typeof callChat>>,
+  lastUser: string,
+  stats: Record<string, number>,
+): ChatReply {
   const ruleAction = routeByRules(lastUser);
   const cards: ChatCard[] = [
     { label: "待读积压", value: String(stats.backlog ?? 0) },
     { label: "今日新增", value: String(stats.todayNew ?? 0) },
   ];
-
-  const result = await callChat(buildPrompt(messages, stats), mode);
 
   if (result.text) {
     const parsed = parseLoose(result.text);
