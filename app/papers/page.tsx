@@ -12,7 +12,26 @@ interface Paper {
   title: string;
   published: string;
   venue: string | null;
-  venueEnrichmentStatus: "pending" | "matched" | "no-venue" | "unmatched" | "conflict";
+  venueEnrichmentStatus: string;
+  evidence: {
+    status:
+      | "verified-journal"
+      | "journal-metrics-pending"
+      | "verified-conference"
+      | "source-traceable"
+      | "preprint-only"
+      | "pending"
+      | "no-venue"
+      | "unmatched"
+      | "conflict";
+    label: string;
+    reason: string;
+    publicationKind: "journal" | "conference" | "preprint-or-unverified";
+    priority: "high" | "review" | "pending";
+    crossrefStatus: "pending" | "matched" | "no-venue" | "unmatched";
+    openalexStatus: "pending" | "matched" | "no-venue" | "unmatched";
+    venueConflict: boolean;
+  };
   publication: {
     doi: string | null;
     type: string | null;
@@ -55,6 +74,9 @@ interface ApiData {
   mode: "replay" | "live";
   count: number;
   stats: Record<string, number>;
+  evidenceStats: Record<string, number>;
+  pendingVerification: number;
+  verificationQueueCount: number;
   papers: Paper[];
 }
 
@@ -70,6 +92,18 @@ const STATUS_LABEL: Record<string, string> = {
   shortlisted: "候选",
   kept: "已入库",
   dropped: "已弃",
+};
+
+const EVIDENCE_STYLE: Record<Paper["evidence"]["status"], string> = {
+  "verified-journal": "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  "verified-conference": "bg-indigo-50 text-indigo-700 ring-indigo-200",
+  "journal-metrics-pending": "bg-violet-50 text-violet-700 ring-violet-200",
+  "source-traceable": "bg-sky-50 text-sky-700 ring-sky-200",
+  "preprint-only": "bg-zinc-100 text-zinc-700 ring-zinc-200",
+  pending: "bg-amber-50 text-amber-800 ring-amber-200",
+  "no-venue": "bg-amber-50 text-amber-800 ring-amber-200",
+  unmatched: "bg-amber-50 text-amber-800 ring-amber-200",
+  conflict: "bg-red-50 text-red-700 ring-red-200",
 };
 
 export default function PapersPage() {
@@ -90,7 +124,12 @@ export default function PapersPage() {
   const [arxivQueryDraft, setArxivQueryDraft] = useState("");
   const [preferCodeDraft, setPreferCodeDraft] = useState(true);
   const [onlyCode, setOnlyCode] = useState(false);
-  const [quartileFilter, setQuartileFilter] = useState<"all" | "Q1" | "Q2" | "Q3" | "Q4" | "unclassified">("all");
+  const [quartileFilter, setQuartileFilter] = useState<"all" | "Q1" | "Q1-Q2" | "Q1-Q3" | "Q4" | "missing">("all");
+  const [scieFilter, setScieFilter] = useState<"all" | "scie" | "not-scie" | "unknown">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "journal" | "conference" | "preprint-or-unverified">("all");
+  const [evidenceFilter, setEvidenceFilter] = useState<
+    "priority" | "verified-journal" | "verified-conference" | "journal-metrics-pending" | "needs-review" | "all"
+  >("priority");
 
   useEffect(() => {
     let alive = true;
@@ -149,24 +188,11 @@ export default function PapersPage() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       let enrichmentNote = "";
-      if (mode === "live" && body.parsed > 0) {
-        let checked = 0;
-        let failed = 0;
-        for (let batch = 0; batch < 3; batch += 1) {
-          const enrichmentRes = await fetch("/api/enrich", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ mode: "live", limit: 8 }),
-          });
-          const enrichment = await enrichmentRes.json();
-          if (!enrichmentRes.ok) break;
-          checked += enrichment.checked ?? 0;
-          failed += enrichment.failed ?? 0;
-          if (!enrichment.checked || enrichment.checked < 8) break;
-        }
+      if (mode === "live" && Array.isArray(body.addedIds) && body.addedIds.length > 0) {
+        const enrichment = await runEnrichmentQueue(body.addedIds, 6);
         enrichmentNote =
-          checked > 0
-            ? `；已自动核验 ${checked} 篇${failed ? `，${failed} 篇失败可重试` : ""}`
+          enrichment.checked > 0
+            ? `；已核验新增论文 ${enrichment.checked} 篇${enrichment.remaining ? `，剩余 ${enrichment.remaining} 篇待继续` : ""}${enrichment.failed ? `，${enrichment.failed} 篇失败可重试` : ""}`
             : "";
       }
       setToast(
@@ -184,22 +210,35 @@ export default function PapersPage() {
     }
   }
 
+  async function runEnrichmentQueue(paperIds: number[] | undefined, maxBatches: number) {
+    let checked = 0;
+    let failed = 0;
+    let remaining = 0;
+    for (let batch = 0; batch < maxBatches; batch += 1) {
+      const res = await fetch("/api/enrich", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "live", limit: 8, paperIds }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      checked += body.checked ?? 0;
+      failed += body.failed ?? 0;
+      remaining = body.remaining ?? 0;
+      if (!body.hasMore || !body.checked || body.failed === body.checked) break;
+    }
+    return { checked, failed, remaining };
+  }
+
   async function enrich() {
     if (fetching || mode !== "live") return;
     setFetching(true);
     try {
-      const res = await fetch("/api/enrich", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode, limit: 8 }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      const body = await runEnrichmentQueue(undefined, 5);
       setToast(
-        body.note ??
-          (body.checked === 0
-            ? "没有待处理论文；可继续抓取新论文"
-            : `本批处理 ${body.processed}/${body.checked} 篇，来源写入 ${body.updated} 篇，无出版来源 ${body.noVenue} 篇，未匹配 ${body.unmatched} 篇，来源冲突 ${body.conflicts} 篇，失败 ${body.failed} 篇`),
+        body.checked === 0
+          ? "没有待核验论文；可继续抓取新论文"
+          : `已连续核验 ${body.checked} 篇${body.remaining ? `，仍有 ${body.remaining} 篇可继续` : ""}${body.failed ? `；${body.failed} 篇网络失败可重试` : ""}`,
       );
       const listRes = await fetch("/api/papers");
       const listBody = await listRes.json();
@@ -239,17 +278,47 @@ export default function PapersPage() {
   const papers = useMemo(() => {
     const list = (data?.papers ?? []).filter((p) => {
       if (onlyCode && !p.hasCode) return false;
-      if (quartileFilter === "all") return true;
-      return quartileFilter === "unclassified"
-        ? !p.journalMetrics.jcrQuartile
-        : p.journalMetrics.jcrQuartile === quartileFilter;
+      if (typeFilter !== "all" && p.evidence.publicationKind !== typeFilter) return false;
+      if (scieFilter === "scie" && p.journalMetrics.scie !== true) return false;
+      if (scieFilter === "not-scie" && p.journalMetrics.scie !== false) return false;
+      if (scieFilter === "unknown" && p.journalMetrics.scie !== null) return false;
+      if (quartileFilter === "Q1" && p.journalMetrics.jcrQuartile !== "Q1") return false;
+      if (
+        quartileFilter === "Q1-Q2" &&
+        p.journalMetrics.jcrQuartile !== "Q1" &&
+        p.journalMetrics.jcrQuartile !== "Q2"
+      ) return false;
+      if (
+        quartileFilter === "Q1-Q3" &&
+        p.journalMetrics.jcrQuartile !== "Q1" &&
+        p.journalMetrics.jcrQuartile !== "Q2" &&
+        p.journalMetrics.jcrQuartile !== "Q3"
+      ) return false;
+      if (quartileFilter === "Q4" && p.journalMetrics.jcrQuartile !== "Q4") return false;
+      if (quartileFilter === "missing" && p.journalMetrics.jcrQuartile !== null) return false;
+      if (
+        evidenceFilter === "priority" &&
+        !(
+          p.evidence.status === "verified-conference" ||
+          (p.evidence.status === "verified-journal" &&
+            (p.journalMetrics.jcrQuartile === "Q1" || p.journalMetrics.jcrQuartile === "Q2"))
+        )
+      ) return false;
+      if (evidenceFilter === "verified-journal" && p.evidence.status !== "verified-journal") return false;
+      if (evidenceFilter === "verified-conference" && p.evidence.status !== "verified-conference") return false;
+      if (evidenceFilter === "journal-metrics-pending" && p.evidence.status !== "journal-metrics-pending") return false;
+      if (
+        evidenceFilter === "needs-review" &&
+        !["source-traceable", "preprint-only", "pending", "no-venue", "unmatched", "conflict"].includes(p.evidence.status)
+      ) return false;
+      return true;
     });
     const k = keyword.trim().toLowerCase();
     if (!k) return list;
     return list.filter(
       (p) => p.title.toLowerCase().includes(k) || p.arxivId.toLowerCase().includes(k),
     );
-  }, [data, keyword, onlyCode, quartileFilter]);
+  }, [data, keyword, onlyCode, quartileFilter, scieFilter, typeFilter, evidenceFilter]);
 
   function identifierLabel(paper: Pick<Paper, "arxivId" | "source">): string {
     if (paper.source === "openalex") return paper.arxivId.replace(/^openalex:/, "OpenAlex ");
@@ -293,7 +362,11 @@ export default function PapersPage() {
             title={mode !== "live" ? "切换到实时模式后才能查询外部出版信息" : undefined}
             className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
           >
-            补全 venue
+            {fetching
+              ? "核验中…"
+              : data?.verificationQueueCount
+                ? `继续核验（${data.verificationQueueCount}）`
+                : "补全来源与指标"}
           </button>
           <button
             type="button"
@@ -317,7 +390,7 @@ export default function PapersPage() {
       </header>
       {mode !== "live" && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-          当前为离线模式：正式论文刷新、arXiv 补充与来源补全均已禁用，不会请求 OpenAlex、arXiv、Crossref 或 LetPub。切换到实时模式后可手动触发。
+          当前为离线模式：正式论文刷新、arXiv 补充与来源/指标核验均已禁用，不会请求 OpenAlex、arXiv、Crossref 或 LetPub。切换到实时模式后可手动触发。
         </p>
       )}
 
@@ -407,6 +480,12 @@ export default function PapersPage() {
         </section>
       )}
 
+      <section className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-600">
+        <p className="font-medium text-zinc-800">阅读优先级与证据标准</p>
+        <p className="mt-1">默认只显示：SCIE 且 JCR Q1–Q2 的已核验期刊，以及有 DOI、会议/论文集名称和出版年的已核验会议。</p>
+        <p>JCR 分区仅适用于期刊；SCIE 是收录状态，不是分区。预印本、冲突和未精确匹配记录保留在“待人工核验”，不会被伪装成低质量或正式发表。</p>
+      </section>
+
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <input
           value={keyword}
@@ -427,17 +506,52 @@ export default function PapersPage() {
           {onlyCode ? "只看有代码 ✓" : "只看有代码"}
         </button>
         <select
+          aria-label="按阅读优先级筛选"
+          value={evidenceFilter}
+          onChange={(event) => setEvidenceFilter(event.target.value as typeof evidenceFilter)}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+        >
+          <option value="priority">优先阅读（严选期刊 + 会议）</option>
+          <option value="verified-journal">全部已核验期刊</option>
+          <option value="verified-conference">已核验会议</option>
+          <option value="journal-metrics-pending">期刊指标待核验</option>
+          <option value="needs-review">待人工核验 / 预印本</option>
+          <option value="all">全部证据状态</option>
+        </select>
+        <select
+          aria-label="按文献类型筛选"
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value as typeof typeFilter)}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+        >
+          <option value="all">全部类型</option>
+          <option value="journal">期刊</option>
+          <option value="conference">会议</option>
+          <option value="preprint-or-unverified">预印本 / 未核验</option>
+        </select>
+        <select
+          aria-label="按 SCIE 状态筛选"
+          value={scieFilter}
+          onChange={(event) => setScieFilter(event.target.value as typeof scieFilter)}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+        >
+          <option value="all">全部 SCIE 状态</option>
+          <option value="scie">仅 SCIE</option>
+          <option value="not-scie">已核验非 SCIE</option>
+          <option value="unknown">SCIE 待核验</option>
+        </select>
+        <select
           aria-label="按 JCR 分区筛选"
           value={quartileFilter}
-          onChange={(event) => setQuartileFilter(event.target.value as "all" | "Q1" | "Q2" | "Q3" | "Q4" | "unclassified")}
+          onChange={(event) => setQuartileFilter(event.target.value as typeof quartileFilter)}
           className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
         >
           <option value="all">全部 JCR 分区</option>
-          <option value="Q1">JCR Q1</option>
-          <option value="Q2">JCR Q2</option>
-          <option value="Q3">JCR Q3</option>
-          <option value="Q4">JCR Q4</option>
-          <option value="unclassified">分区待补全 / 非期刊</option>
+          <option value="Q1">仅 JCR Q1</option>
+          <option value="Q1-Q2">JCR Q1–Q2</option>
+          <option value="Q1-Q3">JCR Q1–Q3</option>
+          <option value="Q4">仅 JCR Q4</option>
+          <option value="missing">JCR 待核验 / 不适用</option>
         </select>
       </div>
 
@@ -501,15 +615,11 @@ export default function PapersPage() {
                   )}
                 </p>
                 <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className={`rounded-full px-2 py-0.5 ring-1 ${EVIDENCE_STYLE[p.evidence.status]}`}>
+                    {p.evidence.label}
+                  </span>
                   <span className={p.publication.venueConflict ? "text-amber-700" : "text-zinc-500"}>
-                    {p.publication.venueConflict
-                      ? "Crossref / OpenAlex 来源冲突，需人工核验"
-                      : p.publication.venue ?? p.venue ??
-                      (p.venueEnrichmentStatus === "no-venue"
-                        ? "未发现出版来源（已检索）"
-                        : p.venueEnrichmentStatus === "unmatched"
-                          ? "Crossref / OpenAlex 未精确匹配"
-                          : "来源待补全")}
+                    {p.publication.venue ?? p.venue ?? p.evidence.reason}
                   </span>
                   {p.publication.type === "journal-article" && (
                     <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700 ring-1 ring-violet-200">

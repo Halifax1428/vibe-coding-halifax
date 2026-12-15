@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { NextResponse, connection } from "next/server";
 import { getDb, isReplayMode } from "@/lib/db";
-import { publicationVenuesMatch } from "@/lib/publication";
+import {
+  derivePublicationEvidence,
+  type CrossrefSnapshot,
+  type LetPubSnapshot,
+  type OpenAlexSnapshot,
+} from "@/lib/publication-evidence";
 
 // 注意：next.config.ts 已开启 cacheComponents，此文件不能写 export const dynamic。
 // 两者互斥，会报 "Route segment config dynamic is not compatible with nextConfig.cacheComponents"。
@@ -26,48 +31,6 @@ export interface PaperRow {
   comment: string | null;
   code_url: string | null;
   has_code: number | null;
-}
-
-type SourceStatus = "pending" | "matched" | "no-venue" | "unmatched";
-
-interface CrossrefSnapshot {
-  titleMatched?: boolean;
-  doi?: string | null;
-  venue?: string | null;
-  type?: string | null;
-  issn?: string[];
-  publisher?: string | null;
-  year?: number | null;
-}
-
-interface OpenAlexSnapshot {
-  titleMatched?: boolean;
-  venue?: string | null;
-  citedBy?: number | null;
-  paperOaStatus?: string | null;
-  paperIsOa?: boolean | null;
-  journalIsOa?: boolean | null;
-}
-
-interface LetPubSnapshot {
-  matched?: boolean;
-  journalName?: string | null;
-  impactFactor?: number | null;
-  impactFactorLabel?: string | null;
-  jcrQuartile?: "Q1" | "Q2" | "Q3" | "Q4" | null;
-  scie?: boolean | null;
-  journalOa?: "yes" | "hybrid" | "no" | null;
-  dataYear?: string | null;
-  journalUrl?: string | null;
-  status?: string;
-}
-
-function sourceStatus(
-  snapshot: { titleMatched?: boolean; venue?: string | null } | undefined,
-): SourceStatus {
-  if (!snapshot) return "pending";
-  if (!snapshot.titleMatched) return "unmatched";
-  return snapshot.venue ? "matched" : "no-venue";
 }
 
 export async function GET() {
@@ -113,21 +76,13 @@ export async function GET() {
         crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
       const openalexVenue =
         openalex?.titleMatched && typeof openalex.venue === "string" ? openalex.venue : null;
-      const venueConflict =
-        crossrefVenue !== null &&
-        openalexVenue !== null &&
-        !publicationVenuesMatch(crossrefVenue, openalexVenue);
-      const crossrefStatus = sourceStatus(crossref);
-      const openalexStatus = sourceStatus(openalex);
-      const venueEnrichmentStatus = venueConflict
-        ? "conflict"
-        : r.venue || crossrefStatus === "matched" || openalexStatus === "matched"
-          ? "matched"
-          : crossrefStatus === "pending" || openalexStatus === "pending"
-            ? "pending"
-            : crossrefStatus === "no-venue" || openalexStatus === "no-venue"
-              ? "no-venue"
-              : "unmatched";
+      const evidence = derivePublicationEvidence({
+        source: r.source,
+        storedVenue: r.venue,
+        crossref,
+        openalex,
+        letpub,
+      });
 
       return {
         id: r.id,
@@ -139,7 +94,8 @@ export async function GET() {
         status: r.status,
         source: r.source,
         venue: r.venue,
-        venueEnrichmentStatus,
+        venueEnrichmentStatus: evidence.status,
+        evidence,
         publication: {
           doi: crossref?.titleMatched ? crossref.doi ?? null : null,
           type: crossref?.titleMatched ? crossref.type ?? null : null,
@@ -147,9 +103,9 @@ export async function GET() {
           issn: crossref?.titleMatched ? crossref.issn ?? [] : [],
           publisher: crossref?.titleMatched ? crossref.publisher ?? null : null,
           year: crossref?.titleMatched ? crossref.year ?? null : null,
-          crossrefStatus,
-          openalexStatus,
-          venueConflict,
+          crossrefStatus: evidence.crossrefStatus,
+          openalexStatus: evidence.openalexStatus,
+          venueConflict: evidence.venueConflict,
         },
         journalMetrics: {
           status: letpub?.status ?? "pending",
@@ -177,11 +133,31 @@ export async function GET() {
     const byStatus = db
       .prepare("SELECT status, COUNT(*) AS n FROM papers GROUP BY status")
       .all() as unknown as { status: string; n: number }[];
+    const evidenceStats = papers.reduce<Record<string, number>>((stats, paper) => {
+      stats[paper.evidence.status] = (stats[paper.evidence.status] ?? 0) + 1;
+      return stats;
+    }, {});
+    const pendingVerification = papers.filter((paper) => paper.evidence.status === "pending").length;
+    const verificationQueueCount = rows.filter((row) => {
+      const queryHash = createHash("sha256").update(row.title).digest("hex");
+      const snapshot = snapshotsByHash.get(queryHash);
+      const crossref = snapshot?.crossref;
+      return (
+        !crossref ||
+        !snapshot?.openalex ||
+        (crossref.titleMatched === true &&
+          crossref.type === "journal-article" &&
+          !snapshot?.letpub)
+      );
+    }).length;
 
     return NextResponse.json({
       mode: isReplayMode() ? "replay" : "live",
       count: papers.length,
       stats: Object.fromEntries(byStatus.map((s) => [s.status, s.n])),
+      evidenceStats,
+      pendingVerification,
+      verificationQueueCount,
       papers,
     });
   } catch (error) {

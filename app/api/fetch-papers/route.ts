@@ -61,7 +61,12 @@ function fromOpenAlex(paper: OpenAlexSearchPaper): SearchPaper {
  * 通过稳定外部 ID 去重；若 OpenAlex 和 arXiv 是同一篇但没有共享 ID，
  * 仅对规范化标题完全一致的记录合并，避免把相似标题误合并。
  */
-function insertMany(papers: SearchPaper[]): { added: number; total: number; duplicateTitles: number } {
+function insertMany(papers: SearchPaper[]): {
+  added: number;
+  addedIds: number[];
+  total: number;
+  duplicateTitles: number;
+} {
   const db = getDb();
   const existing = db.prepare("SELECT arxiv_id, title FROM papers").all() as unknown as {
     arxiv_id: string;
@@ -77,6 +82,7 @@ function insertMany(papers: SearchPaper[]): { added: number; total: number; dupl
 
   let added = 0;
   let duplicateTitles = 0;
+  const addedIds: number[] = [];
   for (const paper of papers) {
     const normalizedTitle = normalizePaperTitle(paper.title);
     if (!paper.identifier || !normalizedTitle || knownIds.has(paper.identifier)) continue;
@@ -99,13 +105,14 @@ function insertMany(papers: SearchPaper[]): { added: number; total: number; dupl
     );
     if (result.changes === 1) {
       added += 1;
+      addedIds.push(Number(result.lastInsertRowid));
       knownIds.add(paper.identifier);
       knownTitles.add(normalizedTitle);
     }
   }
 
   const total = (db.prepare("SELECT COUNT(*) AS n FROM papers").get() as { n: number }).n;
-  return { added, total, duplicateTitles };
+  return { added, addedIds, total, duplicateTitles };
 }
 
 async function getPapers(

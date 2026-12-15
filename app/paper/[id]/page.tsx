@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ScorePanel } from "@/components/ScorePanel";
 import { getDb } from "@/lib/db";
 import { publicationVenuesMatch } from "@/lib/publication";
+import { derivePublicationEvidence } from "@/lib/publication-evidence";
 
 interface Row {
   id: number;
@@ -49,7 +50,7 @@ interface LetPubMetadata {
   issn?: string | null;
   impactFactor?: number | null;
   impactFactorLabel?: string | null;
-  jcrQuartile?: string | null;
+  jcrQuartile?: "Q1" | "Q2" | "Q3" | "Q4" | null;
   scie?: boolean | null;
   journalOa?: "yes" | "hybrid" | "no" | null;
   dataYear?: string | null;
@@ -146,6 +147,13 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
   const recordUrl = isOpenAlexRecord
     ? `https://openalex.org/${encodeURIComponent(openAlexWorkId ?? "")}`
     : `https://arxiv.org/abs/${encodeURIComponent(row.arxiv_id)}`;
+  const evidence = derivePublicationEvidence({
+    source: row.source,
+    storedVenue: row.venue,
+    crossref: crossrefEvidence ?? undefined,
+    openalex: openAlexEvidence ?? undefined,
+    letpub: letPub ?? undefined,
+  });
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -199,6 +207,18 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
         <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
           <h2 className="text-sm font-medium text-zinc-900">出版来源与指标</h2>
+          <div
+            className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+              evidence.priority === "high"
+                ? "bg-emerald-50 text-emerald-800"
+                : evidence.priority === "review"
+                  ? "bg-sky-50 text-sky-800"
+                  : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            <p className="font-medium">证据状态：{evidence.label}</p>
+            <p className="mt-1">{evidence.reason}</p>
+          </div>
           {publication ? (
             <div className="mt-3 space-y-2 text-sm text-zinc-600">
               <p>

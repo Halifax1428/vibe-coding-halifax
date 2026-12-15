@@ -26,11 +26,35 @@ function parseSnapshot<T>(snapshot: SnapshotRow | undefined): T | null {
   }
 }
 
+function needsEnrichment(row: Row, snapshots: Map<string, SnapshotRow>): boolean {
+  const hash = createHash("sha256").update(row.title).digest("hex");
+  const crossref = parseSnapshot<{
+    titleMatched?: boolean;
+    type?: string | null;
+  }>(snapshots.get(`crossref:${hash}`));
+  const needsJournalLookup =
+    crossref?.titleMatched === true &&
+    crossref.type === "journal-article" &&
+    !snapshots.has(`letpub:${hash}`);
+  return (
+    !snapshots.has(`crossref:${hash}`) ||
+    !snapshots.has(`openalex:${hash}`) ||
+    needsJournalLookup
+  );
+}
+
 export async function POST(request: Request) {
   try {
-    const body = (await request.json().catch(() => ({}))) as { mode?: unknown; limit?: unknown };
+    const body = (await request.json().catch(() => ({}))) as {
+      mode?: unknown;
+      limit?: unknown;
+      paperIds?: unknown;
+    };
     const mode = body.mode === "live" ? "live" : "replay";
     const limit = Math.max(1, Math.min(20, Number(body.limit) || 8));
+    const requestedIds = Array.isArray(body.paperIds)
+      ? body.paperIds.filter((value): value is number => Number.isInteger(value) && value > 0)
+      : [];
 
     if (mode === "replay") {
       return NextResponse.json({
@@ -42,6 +66,8 @@ export async function POST(request: Request) {
         noVenue: 0,
         conflicts: 0,
         failed: 0,
+        remaining: 0,
+        hasMore: false,
         note: "离线模式不发外部请求，来源核验已跳过（已有 venue 的数据仍会显示）",
       });
     }
@@ -57,25 +83,16 @@ export async function POST(request: Request) {
       const key = `${snapshot.source}:${snapshot.query_hash}`;
       if (!snapshotBySourceAndHash.has(key)) snapshotBySourceAndHash.set(key, snapshot);
     }
-    const rows = (db
+    const allRows = db
       .prepare("SELECT id, title FROM papers ORDER BY id")
-      .all() as unknown as Row[])
-      .filter((row) => {
-        const hash = createHash("sha256").update(row.title).digest("hex");
-        const crossref = parseSnapshot<{
-          titleMatched?: boolean;
-          type?: string | null;
-        }>(snapshotBySourceAndHash.get(`crossref:${hash}`));
-        const needsJournalLookup =
-          crossref?.titleMatched === true &&
-          crossref.type === "journal-article" &&
-          !snapshotBySourceAndHash.has(`letpub:${hash}`);
-        return (
-          !snapshotBySourceAndHash.has(`crossref:${hash}`) ||
-          !snapshotBySourceAndHash.has(`openalex:${hash}`) ||
-          needsJournalLookup
-        );
-      })
+      .all() as unknown as Row[];
+    const requestedIdSet = new Set(requestedIds);
+    const queue = allRows.filter(
+      (row) =>
+        (requestedIdSet.size === 0 || requestedIdSet.has(row.id)) &&
+        needsEnrichment(row, snapshotBySourceAndHash),
+    );
+    const rows = queue
       .slice(0, limit);
 
     let updated = 0;
@@ -222,6 +239,14 @@ export async function POST(request: Request) {
       noVenue,
       conflicts,
       failed,
+      remaining: allRows.filter((row) => {
+        if (requestedIdSet.size > 0 && !requestedIdSet.has(row.id)) return false;
+        return needsEnrichment(row, snapshotBySourceAndHash);
+      }).length,
+      hasMore: allRows.some((row) => {
+        if (requestedIdSet.size > 0 && !requestedIdSet.has(row.id)) return false;
+        return needsEnrichment(row, snapshotBySourceAndHash);
+      }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
