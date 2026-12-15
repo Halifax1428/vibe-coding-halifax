@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 interface Row {
   id: number;
   arxiv_id: string;
+  source: string;
   title: string;
   abstract: string;
   published: string;
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     const placeholders = ids.map(() => "?").join(",");
     const rows = db
       .prepare(
-        `SELECT id, arxiv_id, title, abstract, published, venue, relevance, status
+        `SELECT id, arxiv_id, source, title, abstract, published, venue, relevance, status
          FROM papers WHERE id IN (${placeholders}) ORDER BY published DESC`,
       )
       .all(...ids) as unknown as Row[];
@@ -38,7 +39,8 @@ export async function POST(request: Request) {
     }
 
     const payload = rows.map((r) => ({
-      arxivId: r.arxiv_id,
+      source: r.source,
+      identifier: r.arxiv_id,
       title: r.title,
       abstract: r.abstract,
       venue: r.venue,
@@ -59,7 +61,7 @@ export async function POST(request: Request) {
             [
               `## ${i + 1}. ${p.title}`,
               ``,
-              `- arXiv：${p.arxivId}`,
+              `- ${p.source === "openalex" ? "OpenAlex" : "arXiv"}：${p.identifier}`,
               `- 发表：${p.published.slice(0, 10)}`,
               `- venue：${p.venue ?? "—"}`,
               `- 相关性：${p.relevance ?? "—"}`,

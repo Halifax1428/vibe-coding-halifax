@@ -13,6 +13,7 @@ interface Row {
   published: string;
   authors: string;
   status: string;
+  source: string;
   venue: string | null;
   cited_by: number | null;
   comment: string | null;
@@ -139,6 +140,12 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
     ? `https://www.letpub.com.cn/index.php?page=journalapp&view=search&searchissn=${encodeURIComponent(publication.issn[0])}`
     : "https://www.letpub.com.cn/index.php?page=journalapp";
   const isConference = publication?.type === "proceedings-article";
+  const isOpenAlexRecord = row.source === "openalex" && row.arxiv_id.startsWith("openalex:");
+  const openAlexWorkId = isOpenAlexRecord ? row.arxiv_id.slice("openalex:".length) : null;
+  const recordLabel = isOpenAlexRecord ? `OpenAlex ${openAlexWorkId}` : `arXiv ${row.arxiv_id}`;
+  const recordUrl = isOpenAlexRecord
+    ? `https://openalex.org/${encodeURIComponent(openAlexWorkId ?? "")}`
+    : `https://arxiv.org/abs/${encodeURIComponent(row.arxiv_id)}`;
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -160,7 +167,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
           <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-700">
             {STATUS_LABEL[row.status] ?? row.status}
           </span>
-          <span className="font-mono text-zinc-500">{row.arxiv_id}</span>
+          <span className="font-mono text-zinc-500">{recordLabel}</span>
           <span className="text-zinc-400">·</span>
           <span className="text-zinc-400">{row.published.slice(0, 10)}</span>
           {row.venue && (
@@ -185,7 +192,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
         {row.comment && (
           <p className="mt-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
-            <span className="text-zinc-500">arXiv comment：</span>
+            <span className="text-zinc-500">{row.source === "arxiv" ? "arXiv comment：" : "来源备注："}</span>
             {row.comment}
           </p>
         )}
@@ -353,12 +360,12 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
         <footer className="mt-10 space-y-2 border-t border-zinc-200 pt-4">
           <div>
             <a
-              href={`https://arxiv.org/abs/${row.arxiv_id}`}
+              href={recordUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-sm text-sky-700 transition-colors hover:text-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
-              在 arXiv 查看原文 ↗
+              {isOpenAlexRecord ? "在 OpenAlex 查看来源记录 ↗" : "在 arXiv 查看原文 ↗"}
             </a>
           </div>
 

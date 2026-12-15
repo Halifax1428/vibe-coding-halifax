@@ -6,7 +6,7 @@
 
 ## 功能
 
-- arXiv 论文抓取与离线种子数据；Crossref 与 OpenAlex 双源出版元数据核验。
+- OpenAlex 正式论文主检索、arXiv 预印本补充与离线种子数据；Crossref 与 OpenAlex 双源出版元数据核验。
 - 论文列表、详情、模型相关性评分，以及基于 LetPub 展示数据的 JCR Q1–Q4 分区筛选。
 - 折半筛选、撤销/重置及 AI 半区归纳。
 - 偏好画像、知识库状态管理和 JSON/Markdown 导出。
@@ -34,7 +34,7 @@ npm run dev
 
 ## 配置
 
-`.env.example` 提供配置模板。`LLM_BASE_URL`、`LLM_API_KEY` 与 `LLM_MODEL` 用于可选的模型调用；不配置密钥时，相关功能应走可见的规则降级路径。`DEMO_MODE=1` 使用离线模式，`DEMO_MODE=0` 启用实时数据与模型请求。`PAPERDAILY_DB` 可选，默认数据库为 `data/paperdaily.db`。
+`.env.example` 提供配置模板。`LLM_BASE_URL`、`LLM_API_KEY` 与 `LLM_MODEL` 用于可选的模型调用；不配置密钥时，相关功能应走可见的规则降级路径。`OPENALEX_API_KEY` 与 `OPENALEX_MAILTO` 可选，建议实时检索时配置自己的 OpenAlex Key，避免共用匿名额度。`DEMO_MODE=1` 使用离线模式，`DEMO_MODE=0` 启用实时数据与模型请求。`PAPERDAILY_DB` 可选，默认数据库为 `data/paperdaily.db`。
 
 不要将 `.env`、真实密钥或个人数据提交到仓库。修改环境变量后需重启开发服务器。
 
@@ -72,6 +72,6 @@ npm run seed
 - 当前版本面向单用户本地使用，没有账号与权限系统。
 - 对话历史不在产品内持久化。
 - 知识库支持管理和导出，暂不提供知识库问答。
-- 实时抓取、元数据核验与模型调用依赖外部服务可用性；核心页面提供离线/降级路径。
+- OpenAlex 是主检索入口，arXiv 仅用于补充预印本；实时检索、元数据核验与模型调用依赖外部服务可用性，核心页面提供离线/降级路径。
 - 出版来源与 DOI 来自精确匹配的公开元数据；LetPub 的 JIF/JCR/SCIE/期刊 OA 结果按期刊 ISSN 命中并标出数据周期，OpenAlex 论文 OA 与期刊 OA 分开；会议不显示期刊 JIF/JCR。
 - LetPub 页面结构、公开访问和覆盖范围可能变化；抓取失败、缺少 ISSN 或无唯一期刊匹配时保留人工核对入口，不据此推断论文质量。

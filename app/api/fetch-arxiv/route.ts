@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const db = getDb();
 
     // 检索方向来自 settings（界面可改），不再写死
-    const { query, topic } = getSettings();
+    const { arxivQuery: query, topic } = getSettings();
     const queryHash = createHash("sha256").update(query).digest("hex");
 
     if (mode === "replay") {

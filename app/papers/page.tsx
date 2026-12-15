@@ -8,6 +8,7 @@ import { useMode } from "@/lib/useMode";
 interface Paper {
   id: number;
   arxivId: string;
+  source: "arxiv" | "openalex" | string;
   title: string;
   published: string;
   venue: string | null;
@@ -44,7 +45,8 @@ interface Paper {
 
 interface Settings {
   topic: string;
-  query: string;
+  openAlexQuery: string;
+  arxivQuery: string;
   preferCode: boolean;
   sources?: Record<string, { enabled: boolean; note: string }>;
 }
@@ -84,7 +86,8 @@ export default function PapersPage() {
   const [showSettings, setShowSettings] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [topicDraft, setTopicDraft] = useState("");
-  const [queryDraft, setQueryDraft] = useState("");
+  const [openAlexQueryDraft, setOpenAlexQueryDraft] = useState("");
+  const [arxivQueryDraft, setArxivQueryDraft] = useState("");
   const [preferCodeDraft, setPreferCodeDraft] = useState(true);
   const [onlyCode, setOnlyCode] = useState(false);
   const [quartileFilter, setQuartileFilter] = useState<"all" | "Q1" | "Q2" | "Q3" | "Q4" | "unclassified">("all");
@@ -97,7 +100,8 @@ export default function PapersPage() {
         if (!alive) return;
         setSettings(s);
         setTopicDraft(s.topic);
-        setQueryDraft(s.query);
+        setOpenAlexQueryDraft(s.openAlexQuery);
+        setArxivQueryDraft(s.arxivQuery);
         setPreferCodeDraft(s.preferCode);
         setOnlyCode(s.preferCode);
       })
@@ -116,7 +120,8 @@ export default function PapersPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           topic: topicDraft,
-          query: queryDraft,
+          openAlexQuery: openAlexQueryDraft,
+          arxivQuery: arxivQueryDraft,
           preferCode: preferCodeDraft,
         }),
       });
@@ -132,14 +137,14 @@ export default function PapersPage() {
     }
   }
 
-  async function refresh() {
+  async function refresh(source: "openalex" | "arxiv") {
     if (fetching || mode !== "live") return;
     setFetching(true);
     try {
-      const res = await fetch("/api/fetch-arxiv", {
+      const res = await fetch("/api/fetch-papers", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ mode, source }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
@@ -166,8 +171,8 @@ export default function PapersPage() {
       }
       setToast(
         body.added > 0
-          ? `新增 ${body.added} 篇（共 ${body.total} 篇，来源：${body.source === "live" ? "Live" : "快照"}）${enrichmentNote}`
-          : `没有新论文（共 ${body.total} 篇）`,
+          ? `${body.sourceLabel}新增 ${body.added} 篇（共 ${body.total} 篇，${body.resultSource === "live" ? "实时查询" : "离线快照"}）${body.duplicateTitles ? `；标题去重 ${body.duplicateTitles} 篇` : ""}${enrichmentNote}`
+          : `${body.sourceLabel}没有新论文（共 ${body.total} 篇）`,
       );
       const listRes = await fetch("/api/papers");
       const listBody = await listRes.json();
@@ -246,6 +251,12 @@ export default function PapersPage() {
     );
   }, [data, keyword, onlyCode, quartileFilter]);
 
+  function identifierLabel(paper: Pick<Paper, "arxivId" | "source">): string {
+    if (paper.source === "openalex") return paper.arxivId.replace(/^openalex:/, "OpenAlex ");
+    if (paper.source === "arxiv") return `arXiv ${paper.arxivId}`;
+    return paper.arxivId;
+  }
+
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
       <nav className="mb-6 flex items-center gap-2 text-sm">
@@ -263,7 +274,7 @@ export default function PapersPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">全部论文</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            {loading ? "读取中…" : error ? "读取失败" : `共 ${data?.count ?? 0} 篇，来自 arXiv`}
+            {loading ? "读取中…" : error ? "读取失败" : `共 ${data?.count ?? 0} 篇，多源论文库`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -286,18 +297,27 @@ export default function PapersPage() {
           </button>
           <button
             type="button"
-            onClick={() => void refresh()}
+            onClick={() => void refresh("arxiv")}
             disabled={fetching || mode !== "live"}
-            title={mode !== "live" ? "切换到实时模式后才能抓取 arXiv" : undefined}
+            title={mode !== "live" ? "切换到实时模式后才能补充 arXiv 预印本" : undefined}
             className="rounded-lg border border-zinc-300 bg-transparent px-3 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
-            {fetching ? "抓取中…" : "刷新"}
+            {fetching ? "检索中…" : "补充 arXiv"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void refresh("openalex")}
+            disabled={fetching || mode !== "live"}
+            title={mode !== "live" ? "切换到实时模式后才能检索 OpenAlex 正式论文" : undefined}
+            className="rounded-lg border border-sky-600 bg-transparent px-3 py-1.5 text-sm text-sky-700 transition-colors hover:bg-sky-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          >
+            {fetching ? "检索中…" : "刷新正式论文"}
           </button>
         </div>
       </header>
       {mode !== "live" && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-          当前为离线模式：刷新与来源补全已禁用，不会请求 arXiv、Crossref、OpenAlex 或 LetPub。切换到实时模式后可手动触发。
+          当前为离线模式：正式论文刷新、arXiv 补充与来源补全均已禁用，不会请求 OpenAlex、arXiv、Crossref 或 LetPub。切换到实时模式后可手动触发。
         </p>
       )}
 
@@ -305,7 +325,7 @@ export default function PapersPage() {
         <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4">
           <h2 className="text-sm font-medium text-zinc-900">检索方向</h2>
           <p className="mt-1 text-xs text-zinc-500">
-            改完点保存，下一次「刷新」就会按新方向抓取。arXiv 查询串用 <code>+</code> 连接条件。
+            OpenAlex 是主检索入口，arXiv 仅补充预印本。保存后分别影响对应按钮，不会修改已有论文。
           </p>
 
           <label className="mt-3 block text-xs text-zinc-600">
@@ -319,17 +339,29 @@ export default function PapersPage() {
           </label>
 
           <label className="mt-3 block text-xs text-zinc-600">
-            arXiv 查询串
+            OpenAlex 主检索词
             <input
-              value={queryDraft}
-              onChange={(e) => setQueryDraft(e.target.value)}
+              value={openAlexQueryDraft}
+              onChange={(e) => setOpenAlexQueryDraft(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+              placeholder="building facade segmentation"
+            />
+          </label>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            例：<code>building facade segmentation</code> · <code>urban scene parsing</code> · <code>building facade dataset</code>
+          </p>
+
+          <label className="mt-3 block text-xs text-zinc-600">
+            arXiv 预印本补充查询串
+            <input
+              value={arxivQueryDraft}
+              onChange={(e) => setArxivQueryDraft(e.target.value)}
               className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 font-mono text-xs text-zinc-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
               placeholder="all:facade+AND+cat:cs.CV"
             />
           </label>
           <p className="mt-1 text-[11px] text-zinc-500">
-            例：<code>all:facade+AND+cat:cs.CV</code>（立面）· <code>all:&quot;building+facade&quot;+AND+cat:cs.CV</code>（加引号精确）·{" "}
-            <code>all:segmentation+AND+cat:cs.CV</code>（放宽）
+            例：<code>all:facade+AND+cat:cs.CV</code> · <code>all:&quot;building+facade&quot;+AND+cat:cs.CV</code>。预印本不是正式发表证明。
           </p>
 
           <label className="mt-3 flex items-center gap-2 text-xs text-zinc-700">
@@ -344,9 +376,10 @@ export default function PapersPage() {
 
           <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-[11px] leading-relaxed text-zinc-600">
             <p className="font-medium text-zinc-800">数据源现状</p>
-            <p>· arXiv：抓取入口，含摘要与 comment，可识别 GitHub / GitLab / HuggingFace 代码链接。</p>
+            <p>· OpenAlex：主检索入口，返回正式论文元数据、venue、引用数、OA 与稳定 Work ID。</p>
+            <p>· arXiv：预印本补充，含摘要与 comment，可识别 GitHub / GitLab / HuggingFace 代码链接。</p>
             <p>· Crossref：按精确标题核对 DOI、出版来源、类型、ISSN、出版社和出版年。</p>
-            <p>· OpenAlex：按精确标题核对出版来源与引用数；来源不一致时保留差异，不自动选边。</p>
+            <p>· Crossref 与 OpenAlex 结果不一致时保留差异，不自动选边。</p>
             <p>· LetPub：仅用 Crossref 精确匹配期刊 ISSN 查询，展示 IF、JCR 分区、SCIE 与期刊 OA，并注明来源和数据年份，需人工核对。</p>
             <p>· OpenAlex：按精确论文标题补充论文 OA；论文 OA 与期刊 OA 分开显示。会议不适用期刊 JIF/JCR。</p>
             <p>
@@ -428,7 +461,7 @@ export default function PapersPage() {
       {!loading && !error && papers.length === 0 && (
         <div className="mt-10 rounded-xl border border-dashed border-zinc-200 px-6 py-12 text-center">
           <p className="text-sm text-zinc-400">还没有论文</p>
-          <p className="mt-1 text-xs text-zinc-400">点右上角「刷新」抓取，或先运行 npm run seed</p>
+          <p className="mt-1 text-xs text-zinc-400">点右上角「刷新正式论文」检索，或先运行 npm run seed</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
@@ -459,7 +492,7 @@ export default function PapersPage() {
                 </div>
                 <p className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-500">
                   <span>
-                    {p.arxivId} · {p.published.slice(0, 10)}
+                    {identifierLabel(p)} · {p.published.slice(0, 10)}
                   </span>
                   {p.hasCode && (
                     <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-sans text-[10px] text-emerald-700">

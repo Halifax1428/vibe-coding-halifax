@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS settings (
   id          INTEGER PRIMARY KEY CHECK (id = 1),
   topic       TEXT NOT NULL,
   query       TEXT NOT NULL,
+  openalex_query TEXT NOT NULL DEFAULT '',
   prefer_code INTEGER NOT NULL DEFAULT 1,
   updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -82,7 +83,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 /** 默认检索方向（首次启动写入 settings，之后由用户改） */
 export const DEFAULT_TOPIC = "建筑立面图像分割";
-export const DEFAULT_QUERY = "all:facade+AND+cat:cs.CV";
+export const DEFAULT_ARXIV_QUERY = "all:facade+AND+cat:cs.CV";
+export const DEFAULT_OPENALEX_QUERY = "building facade segmentation";
 
 /**
  * 轻量迁移：给已存在的旧库补列。
@@ -100,13 +102,21 @@ function migrate(db: DatabaseSync) {
   if (!hasColumn("papers", "has_code")) {
     db.exec("ALTER TABLE papers ADD COLUMN has_code INTEGER NOT NULL DEFAULT 0");
   }
+  if (!hasColumn("settings", "openalex_query")) {
+    db.exec("ALTER TABLE settings ADD COLUMN openalex_query TEXT NOT NULL DEFAULT ''");
+  }
 
   const exists = db.prepare("SELECT COUNT(*) AS n FROM settings").get() as { n: number };
   if (exists.n === 0) {
-    db.prepare("INSERT INTO settings (id, topic, query, prefer_code) VALUES (1, ?, ?, 1)").run(
+    db.prepare("INSERT INTO settings (id, topic, query, openalex_query, prefer_code) VALUES (1, ?, ?, ?, 1)").run(
       DEFAULT_TOPIC,
-      DEFAULT_QUERY,
+      DEFAULT_ARXIV_QUERY,
+      DEFAULT_OPENALEX_QUERY,
     );
+  } else {
+    db.prepare(
+      "UPDATE settings SET openalex_query = ? WHERE id = 1 AND trim(openalex_query) = ''",
+    ).run(DEFAULT_OPENALEX_QUERY);
   }
 }
 
@@ -132,24 +142,36 @@ export function getDb(): DatabaseSync {
 
 export interface Settings {
   topic: string;
-  query: string;
+  arxivQuery: string;
+  openAlexQuery: string;
   preferCode: boolean;
 }
 
 /** 读检索设置；表里没有就返回默认值（并把默认值写入） */
 export function getSettings(): Settings {
   const db = getDb();
-  const row = db.prepare("SELECT topic, query, prefer_code FROM settings WHERE id = 1").get() as
-    | { topic: string; query: string; prefer_code: number }
+  const row = db.prepare("SELECT topic, query, openalex_query, prefer_code FROM settings WHERE id = 1").get() as
+    | { topic: string; query: string; openalex_query: string; prefer_code: number }
     | undefined;
   if (!row) {
-    db.prepare("INSERT OR REPLACE INTO settings (id, topic, query, prefer_code) VALUES (1, ?, ?, 1)").run(
+    db.prepare("INSERT OR REPLACE INTO settings (id, topic, query, openalex_query, prefer_code) VALUES (1, ?, ?, ?, 1)").run(
       DEFAULT_TOPIC,
-      DEFAULT_QUERY,
+      DEFAULT_ARXIV_QUERY,
+      DEFAULT_OPENALEX_QUERY,
     );
-    return { topic: DEFAULT_TOPIC, query: DEFAULT_QUERY, preferCode: true };
+    return {
+      topic: DEFAULT_TOPIC,
+      arxivQuery: DEFAULT_ARXIV_QUERY,
+      openAlexQuery: DEFAULT_OPENALEX_QUERY,
+      preferCode: true,
+    };
   }
-  return { topic: row.topic, query: row.query, preferCode: row.prefer_code === 1 };
+  return {
+    topic: row.topic,
+    arxivQuery: row.query,
+    openAlexQuery: row.openalex_query || DEFAULT_OPENALEX_QUERY,
+    preferCode: row.prefer_code === 1,
+  };
 }
 
 /** 演示模式：默认 REPLAY（离线）。只有显式 DEMO_MODE=0 才是 LIVE。
