@@ -5,6 +5,7 @@ import { ScorePanel } from "@/components/ScorePanel";
 import { getDb } from "@/lib/db";
 import { publicationVenuesMatch } from "@/lib/publication";
 import { derivePublicationEvidence } from "@/lib/publication-evidence";
+import { wosSearchUrl } from "@/lib/wos";
 
 interface Row {
   id: number;
@@ -58,6 +59,18 @@ interface LetPubMetadata {
   status?: string;
 }
 
+interface WosMetadata {
+  match_method: "doi" | "title";
+  accession_number: string | null;
+  collection: string | null;
+  categories_json: string;
+  source_name: string | null;
+  publication_year: number | null;
+  cited_by: number | null;
+  document_type: string | null;
+  imported_at: string;
+}
+
 const STATUS_LABEL: Record<string, string> = {
   inbox: "待读",
   shortlisted: "候选",
@@ -105,6 +118,16 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
       "SELECT response, fetched_at FROM fetch_snapshots WHERE source = 'letpub' AND query_hash = ? ORDER BY id DESC LIMIT 1",
     )
     .get(titleHash) as { response: string; fetched_at: string } | undefined;
+  const wosRecord = db
+    .prepare(
+      `SELECT w.match_method, w.accession_number, w.collection, w.categories_json, w.source_name,
+              w.publication_year, w.cited_by, w.document_type, i.imported_at
+       FROM wos_records w
+       JOIN wos_imports i ON i.id = w.import_id
+       WHERE w.paper_id = ? AND w.match_method IN ('doi', 'title')
+       ORDER BY w.id DESC LIMIT 1`,
+    )
+    .get(row.id) as WosMetadata | undefined;
   let publication: CrossrefMetadata | null = null;
   let openAlexPublication: OpenAlexMetadata | null = null;
   let letPub: LetPubMetadata | null = null;
@@ -153,7 +176,33 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
     crossref: crossrefEvidence ?? undefined,
     openalex: openAlexEvidence ?? undefined,
     letpub: letPub ?? undefined,
+    wos: wosRecord
+      ? {
+          matched: true,
+          matchMethod: wosRecord.match_method,
+          collection: wosRecord.collection,
+          categories: (() => {
+            try {
+              const parsed = JSON.parse(wosRecord.categories_json) as unknown;
+              return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+            } catch {
+              return [];
+            }
+          })(),
+          accessionNumber: wosRecord.accession_number,
+        }
+      : undefined,
   });
+  const wosCategories = (() => {
+    if (!wosRecord) return [];
+    try {
+      const parsed = JSON.parse(wosRecord.categories_json) as unknown;
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  })();
+  const wosQueryUrl = wosSearchUrl(row.title);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
@@ -300,6 +349,33 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
                 : "待核验"}
             {"；"}该状态针对论文版本，不代表期刊是否为 OA。
           </p>
+          <div className="mt-3 rounded-lg bg-cyan-50 p-3 text-xs text-cyan-900 ring-1 ring-cyan-100">
+            <p className="font-medium">Web of Science 核验</p>
+            {wosRecord ? (
+              <div className="mt-2 space-y-1">
+                <p>
+                  已关联 · {wosRecord.match_method === "doi" ? "DOI 精确匹配" : "规范化标题完全一致"}
+                  {wosRecord.collection ? ` · ${wosRecord.collection}` : ""}
+                </p>
+                {wosCategories.length > 0 && <p>WoS 分类字段：{wosCategories.join(" · ")}</p>}
+                {wosRecord.accession_number && <p>Accession Number：{wosRecord.accession_number}</p>}
+                {wosRecord.source_name && <p>WoS 来源：{wosRecord.source_name}</p>}
+                {wosRecord.publication_year && <p>WoS 出版年：{wosRecord.publication_year}</p>}
+                {typeof wosRecord.cited_by === "number" && <p>WoS 导出时被引：{wosRecord.cited_by}</p>}
+                <p className="text-cyan-700">导入时间：{wosRecord.imported_at}。仅保存最小核验字段，未保存原始 RIS 文件。</p>
+              </div>
+            ) : (
+              <p className="mt-1">尚未关联本地 WoS 导出记录；这不代表未被 WoS 收录。</p>
+            )}
+            <a
+              href={wosQueryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block underline underline-offset-2"
+            >
+              在 Web of Science 人工检索 ↗
+            </a>
+          </div>
           <div className="mt-4 border-t border-zinc-100 pt-3">
             <h3 className="text-xs font-medium text-zinc-800">逐篇来源追溯</h3>
             <ul className="mt-2 space-y-2 text-xs text-zinc-600">
@@ -355,6 +431,14 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
                   </a>
                 </li>
               )}
+              <li>
+                WoS：{wosRecord ? `已导入并${wosRecord.match_method === "doi" ? "按 DOI 精确关联" : "按规范化标题完全一致关联"}` : "未导入关联记录"}
+                {wosRecord && <span> · 导入时间：{wosRecord.imported_at}</span>}
+                {" · "}
+                <a href={wosQueryUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 underline underline-offset-2">
+                  打开 WoS 检索
+                </a>
+              </li>
             </ul>
             <p className="mt-2 text-[11px] text-zinc-400">
               匹配依据为规范化后标题完全一致；查询链接用于人工复核，不代表来源机构对分区或 OA 的背书。

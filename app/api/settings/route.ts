@@ -23,6 +23,10 @@ export async function GET() {
         openalex: { enabled: true, note: "主检索：正式论文、venue、引用数与论文 OA；结果保留 Work ID" },
         arxiv: { enabled: true, note: "预印本补充：摘要、comment、代码库链接；不等同正式出版来源" },
         letpub: { enabled: true, note: "仅凭 Crossref 核验的期刊 ISSN 展示 JIF、JCR 分区、SCIE 与期刊 OA；需人工核对" },
+        wos: {
+          enabled: true,
+          note: "仅导入用户在合法机构会话中主动导出的 RIS；DOI 精确匹配优先，标题只允许完全一致，不接管登录或爬取网页。",
+        },
         googleScholar: {
           enabled: false,
           note: "无公开 API，无法抓取。仅提供详情页跳转链接。",

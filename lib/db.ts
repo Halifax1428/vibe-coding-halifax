@@ -79,6 +79,43 @@ CREATE TABLE IF NOT EXISTS settings (
   prefer_code INTEGER NOT NULL DEFAULT 1,
   updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- 只保存用户主动导入的 WoS RIS 的最小核验字段；不保存原始导出文件。
+CREATE TABLE IF NOT EXISTS wos_imports (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_name     TEXT NOT NULL,
+  file_sha256   TEXT NOT NULL UNIQUE,
+  record_count  INTEGER NOT NULL,
+  matched_doi   INTEGER NOT NULL DEFAULT 0,
+  matched_title INTEGER NOT NULL DEFAULT 0,
+  unmatched     INTEGER NOT NULL DEFAULT 0,
+  conflicts     INTEGER NOT NULL DEFAULT 0,
+  imported_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS wos_records (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  import_id        INTEGER NOT NULL,
+  paper_id         INTEGER,
+  title            TEXT NOT NULL,
+  normalized_title TEXT NOT NULL,
+  doi              TEXT,
+  accession_number TEXT,
+  collection       TEXT,
+  categories_json  TEXT NOT NULL DEFAULT '[]',
+  source_name      TEXT,
+  publication_year INTEGER,
+  cited_by         INTEGER,
+  document_type    TEXT,
+  match_method     TEXT NOT NULL,
+  metadata_json    TEXT NOT NULL,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(import_id) REFERENCES wos_imports(id),
+  FOREIGN KEY(paper_id) REFERENCES papers(id)
+);
+CREATE INDEX IF NOT EXISTS idx_wos_records_paper ON wos_records(paper_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_wos_records_doi ON wos_records(doi);
+CREATE INDEX IF NOT EXISTS idx_wos_records_accession ON wos_records(accession_number);
 `;
 
 /** 默认检索方向（首次启动写入 settings，之后由用户改） */
@@ -104,6 +141,14 @@ function migrate(db: DatabaseSync) {
   }
   if (!hasColumn("settings", "openalex_query")) {
     db.exec("ALTER TABLE settings ADD COLUMN openalex_query TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasColumn("wos_records", "categories_json")) {
+    db.exec("ALTER TABLE wos_records ADD COLUMN categories_json TEXT NOT NULL DEFAULT '[]'");
+    if (hasColumn("wos_records", "indexes_json")) {
+      db.exec(
+        "UPDATE wos_records SET categories_json = indexes_json WHERE categories_json = '[]' AND indexes_json IS NOT NULL",
+      );
+    }
   }
 
   const exists = db.prepare("SELECT COUNT(*) AS n FROM settings").get() as { n: number };

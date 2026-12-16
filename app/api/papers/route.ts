@@ -6,6 +6,7 @@ import {
   type CrossrefSnapshot,
   type LetPubSnapshot,
   type OpenAlexSnapshot,
+  type WosEvidence,
 } from "@/lib/publication-evidence";
 
 // 注意：next.config.ts 已开启 cacheComponents，此文件不能写 export const dynamic。
@@ -65,6 +66,60 @@ export async function GET() {
         snapshotsByHash.set(row.query_hash, current);
       }
     }
+    const wosByPaperId = new Map<
+      number,
+      WosEvidence & {
+        sourceName?: string | null;
+        publicationYear?: number | null;
+        citedBy?: number | null;
+        documentType?: string | null;
+        importedAt?: string;
+      }
+    >();
+    const wosRows = db.prepare(
+      `SELECT w.paper_id, w.match_method, w.collection, w.categories_json, w.accession_number,
+              w.source_name, w.publication_year, w.cited_by, w.document_type, i.imported_at
+       FROM wos_records w
+       JOIN wos_imports i ON i.id = w.import_id
+       WHERE w.paper_id IS NOT NULL AND w.match_method IN ('doi', 'title')
+       ORDER BY w.id DESC`,
+    ).all() as unknown as {
+      paper_id: number;
+      match_method: "doi" | "title";
+      collection: string | null;
+      categories_json: string;
+      accession_number: string | null;
+      source_name: string | null;
+      publication_year: number | null;
+      cited_by: number | null;
+      document_type: string | null;
+      imported_at: string;
+    }[];
+    for (const row of wosRows) {
+      if (wosByPaperId.has(row.paper_id)) continue;
+      let categories: string[] = [];
+      try {
+        const parsed = JSON.parse(row.categories_json) as unknown;
+        if (Array.isArray(parsed)) categories = parsed.filter((item): item is string => typeof item === "string");
+      } catch {
+        categories = [];
+      }
+      wosByPaperId.set(row.paper_id, {
+        matched: true,
+        matchMethod: row.match_method,
+        collection: row.collection,
+        categories,
+        accessionNumber: row.accession_number,
+        sourceName: row.source_name,
+        publicationYear: row.publication_year,
+        citedBy: row.cited_by,
+        documentType: row.document_type,
+        importedAt: row.imported_at,
+      });
+    }
+    const wosImportCount = db
+      .prepare("SELECT COUNT(*) AS n FROM wos_imports")
+      .get() as { n: number };
 
     const papers = rows.map((r) => {
       const queryHash = createHash("sha256").update(r.title).digest("hex");
@@ -72,6 +127,7 @@ export async function GET() {
       const crossref = snapshot?.crossref;
       const openalex = snapshot?.openalex;
       const letpub = snapshot?.letpub;
+      const wos = wosByPaperId.get(r.id);
       const crossrefVenue =
         crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
       const openalexVenue =
@@ -82,6 +138,7 @@ export async function GET() {
         crossref,
         openalex,
         letpub,
+        wos,
       });
 
       return {
@@ -121,6 +178,7 @@ export async function GET() {
           paperIsOa: openalex?.titleMatched ? openalex.paperIsOa ?? null : null,
           journalIsOa: openalex?.titleMatched ? openalex.journalIsOa ?? null : null,
         },
+        wos: wos ?? null,
         citedBy: r.cited_by,
         relevance: r.relevance,
         createdAt: r.created_at,
@@ -158,6 +216,7 @@ export async function GET() {
       evidenceStats,
       pendingVerification,
       verificationQueueCount,
+      wosImportCount: wosImportCount.n,
       papers,
     });
   } catch (error) {

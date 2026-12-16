@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { useMode } from "@/lib/useMode";
 
@@ -31,6 +31,7 @@ interface Paper {
     crossrefStatus: "pending" | "matched" | "no-venue" | "unmatched";
     openalexStatus: "pending" | "matched" | "no-venue" | "unmatched";
     venueConflict: boolean;
+    wosMatched: boolean;
   };
   publication: {
     doi: string | null;
@@ -57,6 +58,18 @@ interface Paper {
     paperIsOa: boolean | null;
     journalIsOa: boolean | null;
   };
+  wos: {
+    matched: true;
+    matchMethod: "doi" | "title";
+    collection: string | null;
+    categories: string[];
+    accessionNumber: string | null;
+    sourceName: string | null;
+    publicationYear: number | null;
+    citedBy: number | null;
+    documentType: string | null;
+    importedAt: string;
+  } | null;
   status: string;
   hasCode: boolean;
   codeUrl: string | null;
@@ -77,6 +90,7 @@ interface ApiData {
   evidenceStats: Record<string, number>;
   pendingVerification: number;
   verificationQueueCount: number;
+  wosImportCount: number;
   papers: Paper[];
 }
 
@@ -113,6 +127,8 @@ export default function PapersPage() {
   const [keyword, setKeyword] = useState("");
   const [mode] = useMode();
   const [fetching, setFetching] = useState(false);
+  const [wosImporting, setWosImporting] = useState(false);
+  const wosFileRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // 检索方向（可改）：从 settings 读，改完立即影响下一次抓取
@@ -247,6 +263,30 @@ export default function PapersPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setFetching(false);
+    }
+  }
+
+  async function importWos() {
+    const file = wosFileRef.current?.files?.[0];
+    if (!file || wosImporting) return;
+    setWosImporting(true);
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      const res = await fetch("/api/wos/import", { method: "POST", body: formData });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setToast(
+        `WoS 导入 ${body.imported} 条：DOI 精确关联 ${body.matchedDoi} 条，标题精确关联 ${body.matchedTitle} 条，未关联 ${body.unmatched} 条，冲突 ${body.conflicts} 条。`,
+      );
+      if (wosFileRef.current) wosFileRef.current.value = "";
+      const listRes = await fetch("/api/papers");
+      const listBody = await listRes.json();
+      if (listRes.ok) setData(listBody);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setWosImporting(false);
     }
   }
 
@@ -393,6 +433,45 @@ export default function PapersPage() {
           当前为离线模式：正式论文刷新、arXiv 补充与来源/指标核验均已禁用，不会请求 OpenAlex、arXiv、Crossref 或 LetPub。切换到实时模式后可手动触发。
         </p>
       )}
+      <section className="mt-4 rounded-xl border border-cyan-200 bg-cyan-50 p-3 text-xs leading-relaxed text-cyan-950">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-medium">Web of Science 本地核验</p>
+            <p className="mt-1">
+              已导入 {data?.wosImportCount ?? 0} 份 RIS。项目不接管 WoS 登录、密码或 Cookie；请在机构账号下导出 RIS 后导入，原始文件不会存入数据库。
+            </p>
+          </div>
+          <a
+            href="https://www.webofscience.com/wos/woscc/basic-search"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 underline underline-offset-2"
+          >
+            打开 WoS 检索 ↗
+          </a>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            ref={wosFileRef}
+            type="file"
+            accept=".ris,text/plain"
+            aria-label="选择 Web of Science RIS 文件"
+            disabled={wosImporting}
+            className="max-w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-white file:px-2 file:py-1 file:text-cyan-800 file:ring-1 file:ring-cyan-200"
+          />
+          <button
+            type="button"
+            onClick={() => void importWos()}
+            disabled={wosImporting}
+            className="rounded-lg border border-cyan-700 bg-transparent px-3 py-1.5 text-sm text-cyan-800 transition-colors hover:bg-cyan-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            {wosImporting ? "导入 WoS 证据中…" : "导入 WoS RIS"}
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-cyan-800">
+          当前支持 RIS（≤5 MB）。关联顺序：DOI 精确匹配 → 规范化标题完全一致；多候选不自动合并。离线模式也允许本地导入，不会发出任何 WoS 网络请求。
+        </p>
+      </section>
 
       {showSettings && (
         <section className="mt-4 rounded-xl border border-zinc-200 bg-white p-4">
@@ -660,6 +739,12 @@ export default function PapersPage() {
                   {p.journalMetrics.paperIsOa !== null && (
                     <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-700 ring-1 ring-teal-200">
                       论文 OA {p.journalMetrics.paperIsOa ? p.journalMetrics.paperOaStatus ?? "是" : "否"}
+                    </span>
+                  )}
+                  {p.wos && (
+                    <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-cyan-800 ring-1 ring-cyan-200">
+                      WoS · {p.wos.matchMethod === "doi" ? "DOI 精确关联" : "标题精确关联"}
+                      {p.wos.categories.length > 0 ? ` · ${p.wos.categories.join("/")}` : ""}
                     </span>
                   )}
                 </p>

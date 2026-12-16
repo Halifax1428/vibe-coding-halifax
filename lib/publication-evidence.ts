@@ -45,6 +45,14 @@ export interface LetPubSnapshot {
   status?: string;
 }
 
+export interface WosEvidence {
+  matched?: boolean;
+  matchMethod?: "doi" | "title";
+  collection?: string | null;
+  categories?: string[];
+  accessionNumber?: string | null;
+}
+
 export interface PublicationEvidence {
   status: EvidenceStatus;
   label: string;
@@ -54,6 +62,7 @@ export interface PublicationEvidence {
   crossrefStatus: SourceStatus;
   openalexStatus: SourceStatus;
   venueConflict: boolean;
+  wosMatched: boolean;
 }
 
 export function sourceStatus(
@@ -70,12 +79,14 @@ export function derivePublicationEvidence({
   crossref,
   openalex,
   letpub,
+  wos,
 }: {
   source: string;
   storedVenue: string | null;
   crossref?: CrossrefSnapshot;
   openalex?: OpenAlexSnapshot;
   letpub?: LetPubSnapshot;
+  wos?: WosEvidence;
 }): PublicationEvidence {
   const crossrefVenue =
     crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
@@ -102,6 +113,11 @@ export function derivePublicationEvidence({
     Boolean(letpub.jcrQuartile);
   const hasConferenceEvidence =
     isConference && Boolean(crossref?.doi && crossrefVenue && crossref.year);
+  const wosMatched = wos?.matched === true;
+  const wosSuffix = wosMatched ? " · WoS" : "";
+  const wosReason = wosMatched
+    ? ` 已关联用户导入的 WoS 记录（${wos?.matchMethod === "doi" ? "DOI 精确匹配" : "规范化标题完全一致"}）。`
+    : "";
 
   if (venueConflict) {
     return {
@@ -113,30 +129,33 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (hasJournalEvidence) {
     return {
       status: "verified-journal",
-      label: `已核验期刊 · SCIE · ${letpub?.jcrQuartile}`,
-      reason: "Crossref 精确匹配期刊 DOI/ISSN，LetPub ISSN 精确展示 SCIE 与 JCR 分区；阅读前仍可打开链接核对版次。",
+      label: `已核验期刊${wosSuffix} · SCIE · ${letpub?.jcrQuartile}`,
+      reason: `Crossref 精确匹配期刊 DOI/ISSN，LetPub ISSN 精确展示 SCIE 与 JCR 分区；阅读前仍可打开链接核对版次。${wosReason}`,
       publicationKind,
       priority: "high",
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (hasConferenceEvidence) {
     return {
       status: "verified-conference",
-      label: "已核验会议",
-      reason: "Crossref 精确匹配会议论文，且具备会议/论文集名称、出版年和 DOI；会议不适用 JCR、SCIE 或 JIF。",
+      label: `已核验会议${wosSuffix}`,
+      reason: `Crossref 精确匹配会议论文，且具备会议/论文集名称、出版年和 DOI；会议不适用 JCR、SCIE 或 JIF。${wosReason}`,
       publicationKind,
       priority: "high",
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (isJournal) {
@@ -149,6 +168,7 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (crossrefStatus === "pending" || openalexStatus === "pending") {
@@ -161,6 +181,7 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (crossrefStatus === "no-venue" || openalexStatus === "no-venue") {
@@ -173,6 +194,7 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (source === "arxiv" && !crossref?.titleMatched) {
@@ -185,6 +207,7 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
     };
   }
   if (storedVenue || openalexVenue) {
@@ -197,6 +220,20 @@ export function derivePublicationEvidence({
       crossrefStatus,
       openalexStatus,
       venueConflict,
+      wosMatched,
+    };
+  }
+  if (wosMatched) {
+    return {
+      status: "source-traceable",
+      label: "WoS 导入核验",
+      reason: `未形成完整的期刊/会议公开元数据链，但已关联用户导入的 WoS 记录（${wos?.matchMethod === "doi" ? "DOI 精确匹配" : "规范化标题完全一致"}）。`,
+      publicationKind,
+      priority: "review",
+      crossrefStatus,
+      openalexStatus,
+      venueConflict,
+      wosMatched,
     };
   }
   return {
@@ -208,5 +245,6 @@ export function derivePublicationEvidence({
     crossrefStatus,
     openalexStatus,
     venueConflict,
+    wosMatched,
   };
 }
