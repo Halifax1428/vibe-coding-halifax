@@ -1,696 +1,551 @@
 # -*- coding: utf-8 -*-
-'''生成《海洲 · 技术文档》DOCX。
-约定：正文一律用中文引号「」，避免 ASCII 引号截断字符串；代码块用三引号包裹。
-'''
-from docx import Document
-from docx.shared import Pt, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.oxml.ns import qn
-from docx.oxml import OxmlElement
+"""Generate the current Haizhou technical document."""
 
-CN = 'Microsoft YaHei'
-SERIF = 'SimSun'
-MONO = 'Consolas'
+from docx import Document
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt, RGBColor
+
+CN = "Microsoft YaHei"
+SERIF = "SimSun"
+MONO = "Consolas"
+BLUE = "1F3B63"
+MID_BLUE = "2E4B75"
 
 doc = Document()
-sec = doc.sections[0]
-sec.page_width, sec.page_height = Cm(21.0), Cm(29.7)
-sec.top_margin = sec.bottom_margin = Cm(2.0)
-sec.left_margin = sec.right_margin = Cm(2.2)
+section = doc.sections[0]
+section.page_width, section.page_height = Cm(21), Cm(29.7)
+section.top_margin = section.bottom_margin = Cm(1.8)
+section.left_margin = section.right_margin = Cm(2.05)
 
-normal = doc.styles['Normal']
+normal = doc.styles["Normal"]
 normal.font.name = CN
 normal.font.size = Pt(10.5)
-normal.element.rPr.rFonts.set(qn('w:eastAsia'), CN)
-normal.paragraph_format.line_spacing = 1.3
+normal.element.rPr.rFonts.set(qn("w:eastAsia"), CN)
+normal.paragraph_format.line_spacing = 1.28
 normal.paragraph_format.space_after = Pt(4)
 
 
-def set_cn(run, font=CN):
-    run.font.name = font
-    run._element.rPr.rFonts.set(qn('w:eastAsia'), font)
+def font(run, name=SERIF, size=None, bold=None, color=None):
+    run.font.name = name
+    run._element.rPr.rFonts.set(qn("w:eastAsia"), name)
+    if size:
+        run.font.size = Pt(size)
+    if bold is not None:
+        run.bold = bold
+    if color:
+        run.font.color.rgb = RGBColor.from_string(color)
 
 
-def shade(p, color='F5F5F5'):
-    pPr = p._p.get_or_add_pPr()
-    shd = OxmlElement('w:shd')
-    shd.set(qn('w:val'), 'clear')
-    shd.set(qn('w:color'), 'auto')
-    shd.set(qn('w:fill'), color)
-    pPr.append(shd)
+def shade(p, color="F7F9FC"):
+    props = p._p.get_or_add_pPr()
+    node = OxmlElement("w:shd")
+    node.set(qn("w:val"), "clear")
+    node.set(qn("w:color"), "auto")
+    node.set(qn("w:fill"), color)
+    props.append(node)
+
+
+def keep(p):
+    node = OxmlElement("w:keepNext")
+    p._p.get_or_add_pPr().append(node)
 
 
 def h1(text):
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(12)
     p.paragraph_format.space_after = Pt(6)
-    r = p.add_run(text)
-    r.bold = True
-    r.font.size = Pt(15)
-    r.font.color.rgb = RGBColor(0x1F, 0x3B, 0x63)
-    set_cn(r)
+    keep(p)
+    font(p.add_run(text), CN, 15, True, BLUE)
 
 
 def h2(text):
     p = doc.add_paragraph()
-    p.paragraph_format.space_before = Pt(9)
+    p.paragraph_format.space_before = Pt(8)
     p.paragraph_format.space_after = Pt(3)
-    r = p.add_run(text)
-    r.bold = True
-    r.font.size = Pt(11.5)
-    r.font.color.rgb = RGBColor(0x2E, 0x4B, 0x75)
-    set_cn(r)
+    keep(p)
+    font(p.add_run(text), CN, 11.5, True, MID_BLUE)
 
 
 def para(text):
     p = doc.add_paragraph()
     p.paragraph_format.first_line_indent = Pt(21)
     p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    r = p.add_run(text)
-    set_cn(r, SERIF)
+    font(p.add_run(text))
 
 
 def lead(text):
     p = doc.add_paragraph()
     p.paragraph_format.left_indent = Pt(10)
-    r = p.add_run(text)
-    r.bold = True
-    r.font.size = Pt(10.5)
-    set_cn(r, SERIF)
-    shade(p, 'F7F9FC')
+    p.paragraph_format.right_indent = Pt(10)
+    p.paragraph_format.space_after = Pt(5)
+    shade(p)
+    font(p.add_run(text), SERIF, 10.5, True)
 
 
 def bullets(items):
-    for it in items:
-        p = doc.add_paragraph(style='List Bullet')
+    for item in items:
+        p = doc.add_paragraph(style="List Bullet")
         p.paragraph_format.space_after = Pt(2)
-        r = p.add_run(it)
-        r.font.size = Pt(10)
-        set_cn(r, SERIF)
+        font(p.add_run(item), SERIF, 10)
 
 
 def code(text):
-    for line in text.strip('\n').split('\n'):
+    for line in text.strip("\n").split("\n"):
         p = doc.add_paragraph()
-        p.paragraph_format.left_indent = Pt(12)
+        p.paragraph_format.left_indent = Pt(11)
+        p.paragraph_format.right_indent = Pt(11)
         p.paragraph_format.space_after = Pt(0)
-        p.paragraph_format.line_spacing = 1.1
-        r = p.add_run(line if line else ' ')
-        r.font.name = MONO
-        r.font.size = Pt(8.5)
-        r._element.rPr.rFonts.set(qn('w:eastAsia'), MONO)
-        shade(p, 'F2F2F2')
+        p.paragraph_format.line_spacing = 1.05
+        shade(p, "F2F2F2")
+        font(p.add_run(line or " "), MONO, 8.2)
     doc.add_paragraph().paragraph_format.space_after = Pt(1)
 
 
 def table(headers, rows, widths=None):
-    t = doc.add_table(rows=1, cols=len(headers))
-    t.style = 'Table Grid'
-    t.alignment = WD_TABLE_ALIGNMENT.CENTER
-    for i, h in enumerate(headers):
-        c = t.rows[0].cells[i]
-        c.text = ''
-        p = c.paragraphs[0]
-        r = p.add_run(h)
-        r.bold = True
-        r.font.size = Pt(9)
-        set_cn(r)
-        shade(p, 'E8EEF7')
+    tbl = doc.add_table(rows=1, cols=len(headers))
+    tbl.style = "Table Grid"
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, value in enumerate(headers):
+        cell = tbl.rows[0].cells[i]
+        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        cell.text = ""
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_after = Pt(0)
+        shade(p, "E8EEF7")
+        font(p.add_run(str(value)), CN, 8.5, True)
     for row in rows:
-        cells = t.add_row().cells
-        for i, v in enumerate(row):
-            cells[i].text = ''
-            p = cells[i].paragraphs[0]
-            r = p.add_run(str(v))
-            r.font.size = Pt(9)
-            set_cn(r, SERIF)
+        cells = tbl.add_row().cells
+        for i, value in enumerate(row):
+            cell = cells[i]
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            cell.text = ""
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_after = Pt(0)
+            font(p.add_run(str(value)), SERIF, 8.5)
     if widths:
-        for i, w in enumerate(widths):
-            for row in t.rows:
-                row.cells[i].width = Cm(w)
+        for i, width in enumerate(widths):
+            for row in tbl.rows:
+                row.cells[i].width = Cm(width)
     doc.add_paragraph().paragraph_format.space_after = Pt(1)
 
 
 def caption(text):
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run(text)
-    r.font.size = Pt(8.5)
-    r.font.color.rgb = RGBColor(0x66, 0x66, 0x66)
-    set_cn(r, SERIF)
+    p.paragraph_format.space_after = Pt(3)
+    font(p.add_run(text), SERIF, 8.3, color="666666")
 
 
-# ================= 封面 =================
-for _ in range(6):
-    doc.add_paragraph()
+def br():
+    doc.add_page_break()
 
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run('海　洲')
-r.bold = True
-r.font.size = Pt(36)
-r.font.color.rgb = RGBColor(0x1F, 0x3B, 0x63)
-set_cn(r)
 
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run('面向细分研究方向的论文折半筛选工具')
-r.font.size = Pt(14)
-set_cn(r)
+def page_number(footer):
+    footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    font(footer.add_run("海洲 技术文档 | 第 "), SERIF, 8, color="666666")
+    field = OxmlElement("w:fldSimple")
+    field.set(qn("w:instr"), "PAGE")
+    footer._p.append(field)
+    font(footer.add_run(" 页"), SERIF, 8, color="666666")
 
-doc.add_paragraph()
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run('技 术 文 档')
-r.bold = True
-r.font.size = Pt(18)
-set_cn(r)
 
 for _ in range(7):
     doc.add_paragraph()
-
-for line in [
-    '2026 第九届传智杯全国大学生数智创新与 AI 应用大赛',
-    '赛道：AI创新应用挑战赛（个人赛）',
-    '参赛形式：个人',
-    '提交日期：2026 年 11 月 18 日',
-]:
-    p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run(line)
-    r.font.size = Pt(11)
-    set_cn(r)
-
-doc.add_page_break()
-
-# ================= 目录 =================
-h1('目　录')
-for num, title in [
-    ('1', '项目概要'),
-    ('2', '意图控制策略：如何让 AI 按意图交付'),
-    ('3', '架构设计：AI 生成代码如何不失控'),
-    ('4', '可复现性论证'),
-    ('5', '工程质量与安全'),
-    ('6', '局限与后续工作'),
-    ('A', '附录 A　接口清单'),
-    ('B', '附录 B　验收断言'),
-    ('C', '附录 C　过程文档索引'),
-]:
-    p = doc.add_paragraph()
-    p.paragraph_format.space_after = Pt(6)
-    r = p.add_run(num + '　' + title)
-    r.font.size = Pt(11)
-    set_cn(r, SERIF)
-
-doc.add_paragraph()
 p = doc.add_paragraph()
-r = p.add_run('阅读提示：本文档不写使用说明，只回答三个问题——意图如何被控制、架构如何被约束、结果如何被复现。'
-              '文中所有数字均取自本仓库的真实运行输出。')
-r.font.size = Pt(9.5)
-r.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
-set_cn(r, SERIF)
-
-doc.add_page_break()
-
-# ================= 1 概要 =================
-h1('1　项目概要')
-
-h2('1.1　一句话定位')
-lead('海洲把「读不读一篇论文」从 20 次判断压缩成 3 次选择：候选池每轮砍半，三轮从 20 篇收敛到 3 篇。')
-para('它面向的不是「论文太多看不完」，而是「积压太多，不知道今天从哪篇开始」。这两个问题的解法完全不同：'
-     '前者需要过滤，后者需要决策。')
-
-h2('1.2　问题定义：为什么是积压而不是过载')
-para('选题初期，我们对目标方向（建筑立面图像分割）做了一次产量实测，结果直接改变了产品形态。')
-table(
-    ['指标', '实测值', '含义'],
-    [
-        ['arXiv cs.CV 每日新增', '约 240 篇', '整个视觉领域信息量巨大'],
-        ['其中含 facade 的论文（近一年）', '36 篇', '细分方向约 3 篇/月，即 0.1 篇/天'],
-        ['标题含 facade 的 cs.CV 论文', '13 年共 40 篇', '方向极窄，日更筛选必然空转'],
-    ],
-    widths=[6.0, 3.6, 7.0],
-)
-caption('表 1-1　目标方向的论文产量实测（2026-11-01）')
-para('这组数字推翻了最初的设计。「每日 240 篇筛到 10 篇」听上去聪明，但在这个方向上每天打开只会看到 0 篇，'
-     '产品价值为零。于是机制改为双池：')
-table(
-    ['池', '内容', '规模', '作用'],
-    [
-        ['inbox', '每日新增', '0–2 篇', '与现实同步'],
-        ['backlog', '未读积压', '几十至上百篇', '折半筛选真正作用的池子'],
-    ],
-    widths=[2.6, 4.0, 3.6, 6.4],
-)
-caption('表 1-2　双池设计')
-para('这个取舍带来两个好处：贴合真实行为（研究者真正的痛点是欠账），以及解决演示冷启动——'
-     '灌入历史论文即可立即产生可交互的池子。')
-
-h2('1.3　解法：折半筛选与 80/20')
-para('每轮把候选池按确定性规则均分为两半，每半展示 3 篇代表作与这一半的共同特征，用户选择「更像这一半」，'
-     '另一半淘汰。20 → 10 → 5 → 3，共 3 轮。与逐篇读摘要相比，判断次数从 N 次降到 log2N 次。'
-     '这是产品唯一的创新点，也是风险最高的地方，因此在排期上被前置到第 3 天完成可用版本。')
-para('筛选之外还有一条独立通道：每次推荐与画像匹配度最低的 2 篇（探索）。折半只做利用，追求效率；'
-     '探索单独存在，防止信息茧房。两者互不污染——若把探索掺进折半，每一轮的选择目标都会变模糊。')
-
-h2('1.4　交付形态与规模')
-table(
-    ['项', '数值', '说明'],
-    [
-        ['代码规模', '33 个文件 / 3675 行', 'app 2338、lib 877、components 383、scripts 77'],
-        ['提交数', '46 次', 'docs 25、feat 16、fix 2、chore 3，一模块一提交'],
-        ['数据库', '41 篇论文', '其中 8 篇识别到公开代码库（20%）'],
-        ['页面', '6 个', '看板、列表、详情、折半、知识库、画像'],
-        ['接口', '12 组', '见附录 A'],
-        ['外部数据源', '3 个', 'arXiv、OpenAlex、OpenAI 兼容大模型'],
-    ],
-    widths=[3.2, 4.6, 9.0],
-)
-caption('表 1-3　交付规模')
-
-doc.add_page_break()
-
-# ================= 2 意图控制 =================
-h1('2　意图控制策略：如何让 AI 按意图交付')
-
-h2('2.1　核心判断：AI 只完成你写得下的那部分')
-para('二十余次交互后得到一个稳定观察：AI 不会拒绝执行，它会用最省力的方式补全你没写下的部分。'
-     '没写边界，它就顺手重构别的文件；没写验收，它就说已完成；没写停止线，它就自己加功能。'
-     '因此意图控制不是提示词修辞问题，而是流程问题。')
-
-h2('2.2　六行合同：把意图写成可判定的结构')
-para('所有超过 50 行的改动，必须先签一份六行合同。六行各防一类事故。')
-table(
-    ['行', '内容', '防的事故'],
-    [
-        ['目标', '做完之后谁在哪里看到什么、能做什么', '猜错意图，做出漂亮但没用的东西'],
-        ['输入', '文件路径、已有函数、数据结构、报错原文', '改错地方，动了无关文件'],
-        ['边界', '只许改哪些文件，其余只读', '越权修改，顺手优化业务逻辑'],
-        ['不变量', '不许变：接口签名、返回结构、已有行为', '重构时把行为一起改了'],
-        ['验收', '三条能失败的判断 + 我怎么验证', '声称完成，实际跑不通'],
-        ['停止', '先给计划等确认，或直接做；做完只报告', '甩出 500 行，无法审查'],
-    ],
-    widths=[2.0, 7.4, 7.4],
-)
-caption('表 2-1　六行合同结构')
-para('判断合同好坏只有一个标准：交给一个没参与项目的人看，他能不能判断你做完了没有。不能，就是没写完。')
-para('以下是实际使用过的验收条款：')
-code('''
-1) /papers 的条目数 = /api/papers 的 count（当前 20）
-2) 点任一条进入 /paper/[id]，URL 带真实 id，摘要长度 > 200 字符
-3) 刷新 /paper/[id] 仍能打开（不是只靠内存态）
-4) npx tsc --noEmit 退出码 0
-''')
-
-h2('2.3　切片：一次对话装不下两件事')
-para('一个切片必须同时满足三条：一次能读完的 diff（不超过 150 行）、一条能单独演示的行为、'
-     '一句能说清的验收。任一不满足，说明还没切好。')
-para('顺序上有一条硬规则：先定数据形状，再做最小闭环，最后才是打磨。因为 schema 是所有层的地基，'
-     '它一改，渲染、校验、统计都要跟着改——这类改动最容易让项目失控。本项目 11 个切片即按此排序，'
-     '其中交互风险最高的折半筛选被前置到第 3 天。')
-
-h2('2.4　记录与提交绑定：让过程本身成为证据')
-para('每次交互用一条命令记录，自动带上时间戳与当时的 git 版本，生成 P 编号；提交信息强制为'
-     '「类型: 描述 [P-编号]」，由脚本校验，不合规直接拒绝。这样每条提交都能反向指回一次具体的意图表达。')
-table(
-    ['日期', '记录区间', '内容'],
-    [
-        ['10-30', 'P-000 ~ P-001', '初始化仓库、复现规范'],
-        ['11-01', 'P-002 ~ P-007', '选题三次收敛、评分权重重构、Next 16 速查'],
-        ['11-03', 'P-008 ~ P-018', '切片重排、S1~S10 主流程实现'],
-        ['11-09', 'P-019 ~ P-023', '真实 Key 接通、界面改版、构建期静态化修复'],
-    ],
-    widths=[2.6, 4.4, 9.8],
-)
-caption('表 2-2　交互记录与提交的对应关系')
-
-h2('2.5　四个真实的意图漂移案例')
-para('以下四例均来自本项目，保留在过程文档中——它们比成功案例更能说明控制机制的作用。')
-
+p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+font(p.add_run("海　洲"), CN, 36, True, BLUE)
 p = doc.add_paragraph()
-r = p.add_run('案例一：选题被推翻三次。')
-r.bold = True
-set_cn(r, SERIF)
-para('初版为「一句话生成表单」，在排期与权重评估后发现痛点频率低、工程量偏大；随后用户提出'
-     '「工作计划加番茄钟」，该方案在「没有 AI 是否也成立」这一筛选中被否决——AI 成了装饰品；'
-     '最终收敛到「论文折半筛选」，因为它同时满足：真实自用、AI 必需、数据可公开获取、结构化程度高。'
-     '三次推翻消耗约 1 天，但避免了在错误方向上投入 15 天。')
-
-p = doc.add_paragraph()
-r = p.add_run('案例二：供应商与模型名错配。')
-r.bold = True
-set_cn(r, SERIF)
-para('用户提供的是硅基流动的 Key，配置里却沿用官方地址，模型名又是硅基流动格式，调用返回 401。'
-     '排查中发现两家的模型列表接口都不严格校验权限，无法用于判定归属，最终靠一次真实的对话调用才定位。'
-     '教训固化为规则：地址与模型名必须同源，且必须用真实调用验证。')
-
-p = doc.add_paragraph()
-r = p.add_run('案例三：404 与流式渲染的冲突。')
-r.bold = True
-set_cn(r, SERIF)
-para('为了让不存在的论文返回真正的 404，去掉了 Suspense 包裹；代价是框架报出阻塞路由告警。'
-     '最终采用官方的第三种方案：显式声明该路由有意阻塞。这说明改对往往不是二选一，'
-     '而要先把问题查清再选。')
-
-p = doc.add_paragraph()
-r = p.add_run('案例四：构建期静态化，最危险的一次。')
-r.bold = True
-set_cn(r, SERIF)
-para('开发模式下一切正常，直到跑了一次生产构建，路由表显示论文列表接口被标记为静态。'
-     '原因是内置的同步数据库驱动，构建期查询会静默完成，框架据此认为该接口可预渲染。'
-     '后果是生产环境数据永远停留在构建那一刻，且不会报错。修法是在查询前显式声明请求期执行。'
-     '此类问题只在构建期暴露，因此本项目把构建通过列为强制门禁。')
-
-h2('2.6　把 AI 不可用设计成正常路径')
-para('评委机器上没有作者的 API Key，这是必然事件。若此时页面报错，等于零分。'
-     '因此模型调用被设计成三条路径，任何一条失败都不影响主流程。')
-table(
-    ['模式', '有 Key', '行为', '界面标记'],
-    [
-        ['实时', '是', '调用模型（temperature=0），成功即写缓存', '模型实时返回'],
-        ['实时', '否', '不报错，降级为规则打分并落缓存', '规则打分（降级）'],
-        ['离线', '任意', '只查缓存，零外部请求；未命中用规则分', '命中缓存（可回放）'],
-    ],
-    widths=[2.4, 2.2, 8.0, 4.2],
-)
-caption('表 2-3　模型调用的三条路径')
-para('规则打分本身是确定性的（领域词加权），因此没有 Key 这条路径的产出同样可复现——'
-     '这是把降级当成一等公民、而不是兜底补丁的直接收益。')
-
-doc.add_page_break()
-
-# ================= 3 架构 =================
-h1('3　架构设计：AI 生成代码如何不失控')
-
-h2('3.1　分层与数据流')
-para('系统分为四层，依赖方向严格单向，任一层的实现变更不会穿透到相邻层之外。')
-code('''
-浏览器
-  ├─ 页面层（6 个页面，多为客户端组件，负责三态与交互）
-  ├─ 接口层（12 组 Route Handler，负责校验与编排）
-  ├─ 领域层（折半分组、画像推导、模型调用、外部抓取）
-  └─ 存储层（node:sqlite 单例，5 张表）
-        ↑ 外部：arXiv / OpenAlex / OpenAI 兼容模型（仅实时模式）
-''')
-para('这条链路的关键是唯一入口原则：模型调用只在一处，数据库连接只在一处。'
-     '任何新功能都必须经过这两个入口，否则回放与迁移都会失效。')
-
-h2('3.2　数据模型')
-table(
-    ['表', '关键列', '作用'],
-    [
-        ['papers', 'arxiv_id 唯一、title、abstract、status、venue、cited_by、has_code、code_url', '论文主表与状态机'],
-        ['llm_calls', 'prompt_hash 唯一、model、request、response', '模型调用缓存，支撑回放'],
-        ['fetch_snapshots', 'source、query_hash、response', '抓取快照，支撑离线'],
-        ['decisions', 'round、chosen、eliminated', '折半决策，支撑撤销与画像推导'],
-        ['settings', 'topic、query、prefer_code', '检索方向，界面可改'],
-    ],
-    widths=[3.0, 8.4, 5.6],
-)
-caption('表 3-1　数据表设计')
-para('两个细节值得说明。其一，论文表以 arxiv_id 为唯一键，并用冲突时仅更新派生字段的写法，'
-     '从而做到给老数据补代码链接而不丢失阅读状态。其二，取数据库连接时幂等执行建表并跑一次轻量迁移'
-     '（检查列是否存在、缺则新增），因此旧库文件也能直升，不必清库重灌。')
-
-h2('3.3　唯一模型入口与回放层')
-para('全项目只有一个文件出现模型接口路径，这一点由验收条款强制：全局检索该路径只允许命中一处。'
-     '该文件内做三件事——组装提示词、查缓存、降级。')
-para('缓存键为模型名与提示词的哈希，命中即直接返回，不计费、不联网、结果完全一致。'
-     '这一设计同时满足三个目标：确定性、提示词链留档、演示省成本。')
-
-h2('3.4　双模式：离线不是降级，是证据')
-para('离线时物理上抓不到新论文，因此不做离线也能检索的假承诺，而是显式区分两种模式，'
-     '并在界面上标注当前模式与快照日期。')
-table(
-    ['模式', '外部请求', '数据来源', '界面'],
-    [
-        ['实时 LIVE', '全部实调', '实时', '无标记'],
-        ['离线 REPLAY', '零请求', '本地快照、调用缓存、规则分', '角标「离线快照」'],
-    ],
-    widths=[3.0, 3.6, 7.4, 2.8],
-)
-caption('表 3-2　双模式定义')
-para('演示顺序也因此确定：先用实时模式证明它活着，再用离线模式证明它可复现，顺序不可颠倒。')
-
-h2('3.5　五道约束：让 AI 生成的代码不失控')
-table(
-    ['序', '约束', '实现方式', '破了会怎样'],
-    [
-        ['1', '类型护栏', '严格模式 + 类型检查作为验收项', '字段名改错会立刻暴露'],
-        ['2', '边界白名单', '合同列明只许新建或修改的文件', '越权修改在 diff 中现形'],
-        ['3', '不变量清单', '接口签名、返回结构、表结构不得改', '行为被悄悄改变'],
-        ['4', '验收命令', '每条验收都可在终端执行', '无法区分完成与看起来完成'],
-        ['5', '构建门禁', '构建必须通过且路由表符合预期', '生产环境数据冻结'],
-    ],
-    widths=[0.9, 2.6, 8.2, 5.3],
-)
-caption('表 3-3　五道约束')
-para('第 5 道最容易被忽略：开发服务器通过并不代表可以交付。本项目因此把构建成功与路由表正确'
-     '写进交付清单，并在最终自检中执行。')
-
-h2('3.6　三个关键取舍')
-table(
-    ['取舍', '选择', '代价', '理由'],
-    [
-        ['存储', 'Node 内置 SQLite', '无法部署到无持久磁盘的平台', '零依赖、无原生编译，评委机器不会编译失败'],
-        ['分组', '按 id 奇偶交错', '分组不具语义最优性', '随机分组会让复现失效，确定性优先'],
-        ['用户', '单用户无鉴权', '不具备多租户能力', '范围收敛，时间投在可复现上'],
-    ],
-    widths=[2.0, 4.0, 4.6, 6.0],
-)
-caption('表 3-4　关键取舍')
-
-doc.add_page_break()
-
-# ================= 4 可复现 =================
-h1('4　可复现性论证')
-
-h2('4.1　把复现拆成三件事')
-para('能跑不等于可复现。本项目把复现拆成三个可独立验证的口径，分别对应不同的承诺。')
-table(
-    ['口径', '做什么', '证明什么', '验证方式'],
-    [
-        ['还原', '取代码、装依赖、启动', '交付物可用', '三条命令，实测 42 秒'],
-        ['重建', '只看过程文档，不看源码重写', '过程可复刻', '按过程记录逐步重建并跑验收'],
-        ['回放', '断网运行，读快照与缓存', '结果确定', '同一输入重跑，输出一致'],
-    ],
-    widths=[1.8, 6.0, 3.4, 5.8],
-)
-caption('表 4-1　三种复现口径')
-
-h2('4.2　确定性由四道锁保证')
-table(
-    ['锁', '机制', '位置'],
-    [
-        ['数据锁', '论文快照随仓库提交，克隆即有数据', 'seed/papers.json'],
-        ['抓取锁', '原始返回存快照表，离线从快照解析', '抓取接口'],
-        ['模型锁', '调用按哈希落库，离线命中缓存直接返回', '模型入口'],
-        ['规则锁', '无 Key 时用确定性规则打分', '模型入口'],
-    ],
-    widths=[2.2, 9.4, 5.4],
-)
-caption('表 4-2　确定性的四道锁')
-para('此外还有两处工程层面的确定性：折半分组按 id 奇偶交错（不用随机数），种子写入使用冲突即更新'
-     '（跑多少次结果一致）。')
-
-h2('4.3　实测：从零到可用 42 秒')
-para('上述流程不是纸面推演。2026-11-09，在完全隔离的空目录中按 README 逐条执行，记录如下。')
-table(
-    ['步骤', '命令', '真实输出', '耗时'],
-    [
-        ['取代码', 'git clone', '82 个文件，无环境文件与依赖目录', '0.7s'],
-        ['装依赖', 'npm ci', 'added 363 packages', '38.7s'],
-        ['配置', '复制模板', 'Key 留空', '<0.1s'],
-        ['灌种子', 'npm run seed', '本次新增 20 条，合计 20 条', '0.7s'],
-        ['启动', 'npm run dev', 'Ready in 394ms', '0.4s'],
-        ['首屏', 'GET /', '200 in 772ms', '0.8s'],
-        ['合计', '—', '—', '约 42 秒'],
-    ],
-    widths=[2.0, 4.0, 7.6, 2.2],
-)
-caption('表 4-3　还原实测（Windows 11、Node 24.15、npm 11.12，缓存已热）')
-para('克隆后无需任何人工操作即可验证服务正常：')
-code('''
-/api/papers    200  count=20  mode=replay
-/api/dashboard 200  todayNew=20  backlog=20  kept=0
-/api/profile   200  tags=0  origin=derived
-页面 / /papers /halving /knowledge /profile 全部 200
-''')
-para('四个细节值得注意：模式默认为离线（无 Key 不报错）；条数为 20（种子随仓库提交，无需联网）；'
-     '今日新增为 20（数据自洽）；画像标签为 0（新环境无决策历史，进入冷启动引导，这是正确行为）。')
-
-h2('4.4　提交粒度与过程记录')
-para('46 次提交中，文档 25 次、功能 16 次、修复 2 次、杂项 3 次，时间跨度 10 月 30 日至 11 月 9 日。'
-     '提交信息全部带记录编号，可反向索引到具体的一次交互。')
-table(
-    ['过程材料', '内容', '支撑的评分点'],
-    [
-        ['过程记录 01~08', '每个模块的合同、执行顺序、产出、真实验证输出、踩坑', '过程可复现'],
-        ['交互记录', '每次交互的目标、上下文、产出、决策', '意图控制'],
-        ['指挥手册', '六行合同、元指令、返工纪律', '意图控制'],
-        ['可复现架构', '双模式、回放层、演进脚本规范', '可复现'],
-        ['复现保真度', '四条保真杠杆与等价判据', '可复现'],
-        ['复现手册', '三种口径、验收断言、已知差异', '可复现'],
-        ['从零搭建手册', '空环境逐步重建的提示词与自检点', '过程可复刻'],
-    ],
-    widths=[4.0, 8.8, 4.2],
-)
-caption('表 4-4　过程材料与评分点的对应')
-
-h2('4.5　已知差异与失败模式')
-para('如实列出不保证项，比声称完全可复现更可信。')
-table(
-    ['项', '状态', '说明'],
-    [
-        ['视觉还原', '不保证', '重建界面不会逐像素一致，已锁定的只有文案与配色规则'],
-        ['跨平台', '仅 Windows 实测', '其他系统未验证，但无平台相关代码'],
-        ['冷缓存耗时', '未测', '本机依赖缓存已热，未做清缓存的破坏性测试'],
-        ['缺失 id 的状态码', '不严谨', '开发模式 404，生产模式 200，页面仍显示未找到'],
-        ['代码库识别', '覆盖率有限', '只识别摘要与附注中的三个代码托管域名'],
-        ['引用数来源', '受限', '学术搜索站无公开接口，引用数来自开放学术图谱'],
-    ],
-    widths=[3.2, 3.6, 10.2],
-)
-caption('表 4-5　已知差异')
-para('与之配套的是失败模式清单（附录 B），把复现可能怎么失败提前写清，'
-     '让复现者遇到问题时能自查，而不是卡住。')
-
-doc.add_page_break()
-
-# ================= 5 工程质量 =================
-h1('5　工程质量与安全')
-
-h2('5.1　类型与构建门禁')
-para('严格类型是 AI 协作场景下性价比最高的护栏：改错字段名、漏传参数、误用同步与异步接口，'
-     '都会在类型检查阶段暴露，而不是等到运行时。本项目将类型检查与构建通过一起列为交付门禁。')
-
-h2('5.2　输入校验与安全')
-table(
-    ['输入点', '风险', '措施'],
-    [
-        ['检索查询串', '拼入地址造成注入', '白名单字符并限长'],
-        ['论文编号', '非法路径参数', '整数校验，非法返回 404'],
-        ['状态值', '任意字符串写入', '枚举校验，非法返回 400'],
-        ['导出列表', '空选产生空文件', '空数组返回 400'],
-        ['模型返回', '非法 JSON 导致崩溃', '剥离围栏、解析兜底、重试一次、再降级'],
-    ],
-    widths=[3.0, 4.6, 9.4],
-)
-caption('表 5-1　输入校验清单')
-
-h2('5.3　密钥与配置')
-para('密钥仅从环境变量读取，环境文件纳入忽略规则，仓库内只保留模板。需要注意：忽略规则中的'
-     '通配写法会连带忽略模板文件，因此必须显式放行——这个细节若遗漏，评委克隆后将没有任何配置参考。')
-
-h2('5.4　错误处理约定')
-para('接口层遵循统一约定：客户端错误返回 400 并给出可读原因，资源不存在返回 404，'
-     '外部依赖失败返回 502 并附带降级说明，不向用户抛出 500 堆栈。页面层统一具备加载、成功、'
-     '失败三态，失败态可重试。')
-
-h2('5.5　可观测性')
-para('模型调用、抓取快照、状态变更、折半决策四类事件全部落库，因此任何一次演示都可事后复盘：'
-     '某篇论文何时入库、被谁决定、耗了多少 token、当时的提示词是什么。')
-
-doc.add_page_break()
-
-# ================= 6 局限 =================
-h1('6　局限与后续工作')
-para('V1 明确不做以下事项。这不是能力不足，而是范围收敛的结果。')
-bullets([
-    '知识库问答：V1 只做到导出，检索问答是另一个量级的工程。',
-    '多用户与权限体系：单用户场景不需要，过早引入会拖慢核心链路。',
-    '定时抓取：需要常驻进程或平台定时器，演示不依赖，故列为可砍项。',
-    '点云与三维方向：与选题边界冲突，明确排除。',
-])
-para('后续可做三件事，按投入产出排序：其一，把折半的共同特征从规则生成升级为模型归纳，提升分组质量；'
-     '其二，补上知识库检索，让导出的静态知识变成可查询资产；其三，接入学术图谱补充引用与开放获取状态，'
-     '改善权威性判据。')
-para('最后需要诚实说明：本项目真正的难点不在代码，而在如何让 AI 稳定按意图交付。3675 行代码由 AI 生成，'
-     '但每一次边界划分、每一条验收标准、每一处降级设计，都是人决定的。这也是本文档把意图控制放在'
-     '架构之前的原因——架构是被约束出来的结果，不是被生成出来的产品。')
-
-doc.add_page_break()
-
-# ================= 附录 =================
-h1('附录 A　接口清单')
-table(
-    ['方法', '路径', '作用', '错误码'],
-    [
-        ['GET', '/api/papers', '列表、状态统计、当前模式', '500'],
-        ['POST', '/api/fetch-arxiv', '抓取；离线读快照', '400、502'],
-        ['POST', '/api/score', '单篇相关性打分', '400、404'],
-        ['POST', '/api/halving', '折半状态机', '400'],
-        ['GET/PATCH', '/api/profile', '读或改画像', '400'],
-        ['POST', '/api/profile/bootstrap', '冷启动生成画像', '400'],
-        ['POST', '/api/enrich', '补 venue 与引用', '500'],
-        ['PATCH', '/api/papers/[id]/status', '状态流转', '400、404'],
-        ['POST', '/api/export', '导出 JSON 或 Markdown', '400、404'],
-        ['GET', '/api/dashboard', '看板数据', '500'],
-        ['POST', '/api/chat', '界面助手，白名单跳转', '400'],
-        ['GET/PATCH', '/api/settings', '检索方向读写', '400'],
-    ],
-    widths=[2.2, 5.6, 7.0, 3.2],
-)
-caption('表 A-1　接口清单')
-
-h1('附录 B　验收断言')
-para('以下断言均为机器可判，可直接执行。')
-table(
-    ['序', '断言', '期望'],
-    [
-        ['1', 'GET /api/papers', '200，count 不小于 20'],
-        ['2', 'GET /api/dashboard', '200，含三项统计'],
-        ['3', '种子脚本连跑两次', '第二次新增 0 条'],
-        ['4', '折半选择三次', '收敛，剩余不超过 3'],
-        ['5', '撤销一次', '剩余数回到上一轮'],
-        ['6', '状态改为已入库', '200，前后状态正确'],
-        ['7', '状态改为非法值', '400 而非 500'],
-        ['8', '导出空列表', '400，不产生空文件'],
-        ['9', '导出单篇', '200，下载名含日期'],
-        ['10', '离线打分', '命中缓存或规则，无外部请求'],
-        ['11', '类型检查', '退出码 0'],
-        ['12', '生产构建', '成功，且列表接口为动态而非静态'],
-    ],
-    widths=[0.9, 8.4, 7.5],
-)
-caption('表 B-1　验收断言清单')
-
-h1('附录 C　过程文档索引')
-table(
-    ['文件', '内容'],
-    [
-        ['README.md', '复现性声明、极速复现指南、依赖清单、环境变量模板'],
-        ['指挥手册', '六行合同、元指令、验收与返工纪律'],
-        ['可复现架构', '双模式、模型回放层、演进脚本规范'],
-        ['复现保真度', '四条保真杠杆、等价判据、重建演练法'],
-        ['逐轮执行规格', '每轮的边界、验收与美化上限'],
-        ['复现手册', '三种口径、重建十步、验收断言、已知差异'],
-        ['从零搭建手册', '空环境逐步重建的提示词与自检点'],
-        ['过程记录 01~08', '八个模块的合同、产出、验证输出与踩坑'],
-    ],
-    widths=[5.6, 11.2],
-)
-caption('表 C-1　过程文档索引')
-
+p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+font(p.add_run("面向建筑立面图像分割研究者的论文筛选与知识管理工具"), CN, 13)
 doc.add_paragraph()
 p = doc.add_paragraph()
 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run('— 文档完 —')
-r.font.size = Pt(10)
-r.font.color.rgb = RGBColor(0x88, 0x88, 0x88)
-set_cn(r, SERIF)
+font(p.add_run("技 术 文 档"), CN, 18, True)
+for _ in range(7):
+    doc.add_paragraph()
+for item in [
+    "版本：2026 年 12 月 18 日",
+    "文档范围：意图控制策略、架构设计、可复现性论证",
+    "实现基线：Git 提交 74c33a0",
+]:
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    font(p.add_run(item), SERIF, 10.5)
+br()
 
-footer = sec.footer.paragraphs[0]
-footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-run = footer.add_run('海洲 · 技术文档　|　第 ')
-run.font.size = Pt(8)
-set_cn(run, SERIF)
-fld = OxmlElement('w:fldSimple')
-fld.set(qn('w:instr'), 'PAGE')
-footer._p.append(fld)
+h1("目　录")
+for number, title in [
+    ("1", "项目概要与设计目标"),
+    ("2", "意图控制策略：把自然语言要求变成可验收约束"),
+    ("3", "架构设计：AI 生成代码如何保持可控"),
+    ("4", "可复现性论证：还原、回放与重建"),
+    ("5", "工程质量、安全边界与局限"),
+    ("A", "附录 A　关键接口与模块职责"),
+    ("B", "附录 B　证据地图与人工验收"),
+    ("C", "附录 C　提交前检查清单"),
+]:
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(5)
+    font(p.add_run(f"{number}　{title}"), SERIF, 11)
+lead("阅读说明：本文只陈述当前仓库可核对的事实。模型输出和外部数据源会变化，本文明确区分固定输入、实时服务、缓存回放、人工核对和未保证事项。")
+br()
 
-doc.core_properties.title = '海洲 · 技术文档'
-doc.core_properties.author = '个人参赛作品'
-doc.save('docs/海洲-技术文档.docx')
-print('saved')
+h1("1　项目概要与设计目标")
+h2("1.1　问题与产品定位")
+para("建筑立面图像分割研究者同时面对新增论文、历史待读论文和不完整的出版信息。逐篇阅读标题与摘要既耗时，也难解释一篇论文为何值得优先阅读。海洲将任务拆为两个阶段：先以确定性折半筛选收敛候选池，再以人工确认和可审计证据沉淀到个人知识库。")
+lead("产品主路径：配置方向 -> 获取与查看论文 -> 折半筛选 -> 人工确认 -> 知识库 -> 可审计导出。")
+table(
+    ["阶段", "用户动作", "系统给出的可核对结果"],
+    [
+        ["获取", "实时抓取正式论文或补充预印本；离线读取固定数据", "来源标签、快照或离线提示"],
+        ["核验", "触发来源与指标补全", "Crossref/OpenAlex 精确匹配状态、期刊或会议证据"],
+        ["筛选", "在 A/B 两半中选择更符合意图的一半", "确定性淘汰记录、可撤销的轮次状态"],
+        ["沉淀", "将论文标记为已入库并导出", "JSON/Markdown 阅读清单与人工核对链接"],
+    ],
+    [2.2, 6.4, 8.0],
+)
+caption("表 1-1　产品闭环")
+
+h2("1.2　核心创新点")
+table(
+    ["创新点", "实现方式", "避免的问题"],
+    [
+        ["对比式折半筛选", "固定排序交错分组，选择更符合目标的一半，阈值为 3 篇", "逐篇判断疲劳和随机分组不可复现"],
+        ["证据分层阅读", "区分已核验期刊、已核验会议、待核验、冲突和仅预印本", "把来源缺失误写成低质量"],
+        ["双模式 AI 协同", "实时调用、缓存回放、规则降级共用唯一模型入口", "无密钥或断网时主流程失效"],
+        ["本地 WoS 证据轨", "导入 RIS，DOI 优先、标题完全一致兜底关联", "未授权网页爬取与无法审计的结论"],
+        ["可审计导出", "导出最小出版、指标、OA、WoS 与核对链接字段", "离开页面后数据失去出处"],
+    ],
+    [3.0, 7.4, 6.2],
+)
+caption("表 1-2　产品创新与边界")
+
+h2("1.3　数据来源与质量判定")
+para("OpenAlex 是正式论文主检索源，arXiv 仅作为预印本补充。出版信息由 Crossref 与 OpenAlex 进行精确标题核验；若两者 venue 不一致，系统标记来源冲突而不自动选择。仅对 Crossref 已确认为期刊且具备 ISSN 的记录，才按 ISSN 查询 LetPub 展示的 JIF、JCR 分区、SCIE 与期刊 OA。会议论文需要 DOI、会议或论文集名称和出版年，但不显示 JCR、SCIE 或 JIF。")
+table(
+    ["对象", "优先阅读或展示条件", "明确不做的推断"],
+    [
+        ["期刊论文", "精确 DOI/ISSN + LetPub ISSN 精确展示 SCIE 与 JCR Q1/Q2", "未命中时不猜测 JIF、JCR 或 SCIE"],
+        ["会议论文", "精确会议 DOI + 名称 + 出版年", "不以 JCR、SCIE、JIF 评价会议"],
+        ["预印本", "保留 arXiv 来源与人工核对入口", "不当作正式期刊或会议证明"],
+        ["WoS 证据", "用户合法会话导出的 RIS 与论文严格关联", "未关联不等于未收录或低质量"],
+    ],
+    [2.5, 8.0, 6.1],
+)
+caption("表 1-3　论文质量判定边界")
+
+h1("2　意图控制策略：把自然语言要求变成可验收约束")
+h2("2.1　基本原则：AI 负责生成，人负责约束")
+para("项目不把 AI 当作一次性代码生成器，而当作受约束的实现代理。人类控制目标、上下文、变更边界、不变量、验收方法和停止条件；AI 在约束内提出方案、生成代码、报告风险并依据真实输出修复。要求不完整时，先补齐合同而不是直接修改代码。")
+table(
+    ["控制层", "人类提供的内容", "AI 必须返回或遵守的内容"],
+    [
+        ["目标层", "用户、场景、可见结果", "可执行范围与不做事项"],
+        ["上下文层", "文件、接口、数据、报错原文、既有决策", "基于现有代码的最小改动方案"],
+        ["边界层", "允许改动的文件和只读区域", "白名单 diff，不顺手重构"],
+        ["验证层", "可失败的断言、命令和人工操作", "真实输出、未验证项与风险"],
+        ["演进层", "一次只做一个模块并记录提交", "可回溯的提交和过程材料"],
+    ],
+    [2.2, 6.8, 7.6],
+)
+caption("表 2-1　AI 协同控制层")
+
+h2("2.2　六行合同：每次改动的最小 Prompt 骨架")
+para("超过简单文案调整的任务先使用六行合同。它把“我想要什么”转为第三方可以判断的工程约束，避免 AI 用看似合理的方式填补未说明部分。")
+code("""
+【目标】完成后，谁在什么页面能看到或完成什么动作？
+【输入】涉及哪些既有文件、类型、接口、数据和错误现象？
+【边界】只允许改哪些文件？哪些文件或行为只读？
+【不变量】接口、状态机、数据语义、离线行为中哪些不能变化？
+【验收】哪些命令、接口返回或浏览器现象可以证明成功？
+【停止】完成后停在哪里？哪些建议仅报告、不实施？
+""")
+table(
+    ["合同项", "约束效果", "实际例子"],
+    [
+        ["边界", "缩小 diff，减少无关回归", "AI 半区归纳阶段只修改折半页面与对应路由"],
+        ["不变量", "保护已经验收的行为", "选择、撤销、重置和确定性分组不重写"],
+        ["验收", "用事实替代“已完成”", "缓存命中不新增调用；离线无缓存走规则路径"],
+        ["停止线", "防止功能蔓延", "WoS 只接收 RIS，不接管网页登录态"],
+    ],
+    [2.0, 6.2, 8.4],
+)
+caption("表 2-2　六行合同落地")
+
+h2("2.3　上下文管理：短 Prompt 不等于少信息")
+para("上下文按稳定度分层。协作规则放在 AGENTS.md 和项目中控；架构、复现和验收放在 docs；本轮白名单、现象和测试输入放在任务合同；不稳定的外部返回与密钥永不写入过程材料。新会话先读取项目中控和相关模块文档，避免只依赖聊天窗口记忆。")
+table(
+    ["载体", "承担内容", "使用时机"],
+    [
+        ["AGENTS.md", "协作规则、Next.js 文档优先、报告格式", "所有代码改动前"],
+        ["docs/项目中控.md", "当前状态、已定决策、已知问题、下一步", "每次会话开始和结束"],
+        ["replay/", "模块合同、执行顺序、验证与踩坑", "重建或追踪设计来源"],
+        ["prompts/log.md", "目标、上下文、产出、决策索引", "核对 Prompt 与演进关系"],
+        ["evidence/对话快照", "原始对话与截图", "展示完整 Prompt 链或复核真实过程"],
+    ],
+    [3.2, 7.2, 6.2],
+)
+caption("表 2-3　上下文分层")
+
+h2("2.4　三条真实 Prompt 链及其修复闭环")
+para("下表对应 evidence/对话快照中的真实链路。本文摘录“意图 - 约束 - 验证 - 修复”结构，完整原始内容仍保留在对应文件中，不把后期整理伪装成当时对话。")
+table(
+    ["链路", "意图与约束", "修复和可核对结果"],
+    [
+        ["折半筛选与状态机", "先交付筛选、入库、导出主流程；分组不得随机，状态必须落库", "补齐 status_log；选择、撤销、重置均由同一状态构建逻辑恢复"],
+        ["LLM 双模式与供应商错配", "模型调用只有一个入口；无 Key 或调用失败时页面仍可用", "确认 base URL 与模型名同源；保留缓存与规则降级"],
+        ["构建期静态化排查", "详情缺失时保持 404；生产接口不得冻结为构建快照", "查阅 Next 16 本地文档后设置请求期边界，并复核构建路由表"],
+    ],
+    [3.2, 6.7, 6.7],
+)
+caption("表 2-4　精选 Prompt 链的闭环证据")
+
+h1("3　架构设计：AI 生成代码如何保持可控")
+h2("3.1　分层架构与依赖方向")
+code("""
+浏览器页面与组件
+  -> Route Handler：输入校验、模式判断、任务编排
+    -> 领域模块：折半、出版证据、模型、RIS、外部数据解析
+      -> 数据访问：node:sqlite、固定种子、快照、调用缓存、审计记录
+        -> 实时外部服务：OpenAlex / arXiv / Crossref / LetPub / 可配置 LLM
+""")
+para("页面不直接访问第三方服务或数据库；Route Handler 不复制领域算法；领域模块不依赖页面组件。这一方向限制使 AI 修改某一功能时被限制在对应层内。论文证据状态由 lib/publication-evidence.ts 统一推导，页面只渲染结构化状态而不自行解释 JCR、SCIE 或会议规则。")
+table(
+    ["层", "代表位置", "约束"],
+    [
+        ["页面与组件", "app/papers、app/halving、app/knowledge、components", "负责加载、失败、禁用和来源提示，不直接拼外部请求"],
+        ["接口层", "app/api/*/route.ts", "校验输入、调用领域函数、返回稳定 JSON 或流"],
+        ["领域层", "lib/llm、lib/halving、lib/publication-evidence、lib/wos", "纯逻辑优先；外部调用和解析集中管理"],
+        ["存储层", "lib/db.ts、seed、scripts/seed.mjs", "统一连接、固定种子、缓存和最小审计字段"],
+    ],
+    [2.5, 6.2, 7.9],
+)
+caption("表 3-1　分层职责与约束")
+
+h2("3.2　确定性折半状态机")
+para("候选论文按 id 排序后交错分入 A/B 两半，不使用随机数；每次选择只写入 chosen 与 eliminated 的论文 id；当前状态由 inbox 与历史 decisions 重建。撤销删除最后一条决策，重置清空决策，因此结果可解释、可回退，也可在刷新后恢复。")
+code("""
+inbox papers + decisions
+  -> 计算已淘汰 id 集合
+  -> 得到 remaining
+  -> remaining > 3：按固定顺序切为 A / B
+  -> 用户 choose：写入 chosen / eliminated
+  -> undo / reset：删除最后一轮 / 清空决策
+""")
+para("AI 半区归纳只是对已确定 A/B 内容的附加说明，不参与分组与淘汰。请求通过序号守卫防止模式切换、重新加载或推进轮次后旧响应覆盖新状态；请求期间按钮禁用，避免重复提交。")
+
+h2("3.3　模型唯一入口与三条路径")
+para("lib/llm.ts 是模型调用唯一入口。模型供应商、base URL、密钥、超时、请求体、响应解析、缓存、流式事件和规则降级均在此收敛。业务路由只能调用该入口，不能自行发起 chat/completions 请求。")
+table(
+    ["模式", "前置条件", "执行路径", "来源标记"],
+    [
+        ["live", "已配置可用密钥", "请求模型，成功后记录可回放结果", "live"],
+        ["replay", "缓存命中", "只读取本地 llm_calls，不访问外部网络", "cache"],
+        ["replay", "缓存未命中", "使用确定性领域词规则，不访问外部网络", "heuristic"],
+        ["live", "无密钥、超时、失败或无效输出", "显示可读说明并降级为规则路径", "heuristic"],
+    ],
+    [2.0, 3.7, 7.1, 3.8],
+)
+caption("表 3-2　模型调用与降级路径")
+para("本系统不承诺实时模型文字逐字一致，而承诺主流程在无 Key、断网和失败条件下保持可用，且离线命中缓存时可回放。模型输出必须携带来源标记，用户不会把规则结果误认为实时模型结论。")
+
+h2("3.4　出版证据链与外部服务约束")
+table(
+    ["阶段", "接受条件", "失败或冲突策略"],
+    [
+        ["OpenAlex 主检索", "返回正式论文元数据、Work ID、OA 与引用信息", "离线仅读快照；网络失败不写成功快照"],
+        ["arXiv 补充", "解析预印本并按规范化标题与正式论文去重", "仅预印本状态不升级为正式发表"],
+        ["Crossref 核验", "唯一精确标题，类型为 journal-article 或 proceedings-article", "歧义、类型不支持或无候选不写出版信息"],
+        ["OpenAlex 标题核验", "规范化标题完全一致才可写入 venue 与引用信息", "相似标题不猜测"],
+        ["LetPub 指标", "期刊且 Crossref ISSN 与匹配行 ISSN 完全一致", "无 ISSN、未命中、会议或解析失败均不填猜测值"],
+        ["WoS RIS", "本地导入，DOI 一对一优先，标题完全一致兜底", "多候选标记冲突；原始 RIS 不入库"],
+    ],
+    [2.6, 7.4, 6.6],
+)
+caption("表 3-3　论文来源与指标证据链")
+
+h2("3.5　WoS 的最小权限架构")
+para("普通网页登录不等于 API 授权，因此系统不接管 WoS 账号、密码、Cookie 或浏览器会话，也不爬取 WoS 页面。用户在合法机构会话中主动导出 RIS 后，本地上传接口只保留 SHA-256、导入时间、Accession Number、数据库、分类、来源、出版年、导出时被引和匹配方式等最小字段。原始 RIS 不写入数据库、仓库或导出文件。")
+lead("RIS 的 SC 或 SI 分类字段不等同 SCIE/SSCI 等索引。系统只展示导入字段，不据此推断收录状态。")
+
+h1("4　可复现性论证：还原、回放与重建")
+h2("4.1　三种互补的复现口径")
+para("“能启动”不能单独证明可复现。本项目将可复现性分为还原、回放和重建：还原验证新环境可运行；回放验证固定数据与缓存条件下的关键行为；重建验证他人能依据过程材料理解并重做模块。三者分别对应交付、结果和过程，不能互相替代。")
+table(
+    ["口径", "固定内容", "可检查结果", "主要材料"],
+    [
+        ["还原 Restore", "lockfile、.env.example、种子、脚本", "安装、灌种子、启动和基础页面可用", "README、scripts/seed.mjs"],
+        ["回放 Replay", "种子论文、抓取快照、模型缓存、确定性算法", "离线无外网访问，缓存或规则结果可解释", "lib/llm.ts、fetch_snapshots"],
+        ["重建 Rebuild", "合同、切片、Prompt 索引、Git 历史与验收", "按模块重做等价接口与断言", "replay、prompts、evidence"],
+    ],
+    [2.5, 5.1, 4.9, 4.1],
+)
+caption("表 4-1　三种复现口径")
+
+h2("4.2　固定输入和确定性机制")
+table(
+    ["机制", "实现", "可复核位置"],
+    [
+        ["依赖锁", "npm ci 按 package-lock.json 安装", "package-lock.json、README"],
+        ["样例锁", "固定论文数据随仓库提交，seed 脚本可重复运行", "seed/papers.json、scripts/seed.mjs"],
+        ["快照锁", "抓取结果以查询哈希记录；离线读取本地快照", "fetch_snapshots、抓取接口"],
+        ["模型锁", "调用以 prompt hash 和模型信息缓存；回放先查缓存", "llm_calls、lib/llm.ts"],
+        ["规则锁", "无 Key 或失败时采用确定性领域词规则", "lib/llm.ts"],
+        ["状态锁", "折半按 id 固定分组，决策记录可重建", "lib/halving.ts、decisions"],
+        ["证据锁", "导出保留最小出版、指标、OA、WoS 和链接字段", "app/api/export/route.ts"],
+    ],
+    [2.2, 8.1, 6.3],
+)
+caption("表 4-2　复现锁与审计位置")
+
+h2("4.3　10 分钟极速复现路径")
+para("Node.js 24.15 或更新版本与 npm 10 或更新版本是前置条件。应用使用 node:sqlite，不依赖额外原生数据库编译；没有模型或 OpenAlex Key 仍可用离线固定数据和规则降级完成主流程。")
+code("""
+git clone https://github.com/Halifax1428/vibe-coding-halifax.git haizhou
+cd haizhou
+Copy-Item .env.example .env
+npm ci
+npm run seed
+npm run dev
+""")
+table(
+    ["检查项", "预期现象", "判定意义"],
+    [
+        ["首页", "可看到系统名称、模式切换与统计区域", "页面壳与本地数据可用"],
+        ["论文页", "离线模式下外部操作按钮禁用", "离线不偷发外部请求"],
+        ["折半页", "选择、撤销、重置后轮次和剩余数正确", "状态机可重建"],
+        ["知识库", "选中已入库论文可导出 JSON 与 Markdown", "数据离开页面后仍保留审计字段"],
+        ["详情页", "展示来源状态、核对入口与 WoS 最小证据", "证据链可解释"],
+    ],
+    [2.3, 8.0, 6.3],
+)
+caption("表 4-3　基础复现验收")
+
+h2("4.4　真实验证证据与边界")
+para("截至 2026 年 12 月 18 日，仓库记录了类型检查、ESLint、生产构建和 diff 格式检查均通过；隔离库中验证了来源失败统计、知识库 JSON/Markdown 导出、WoS RIS DOI/标题关联与重复文件拦截。随后完成浏览器人工验收：离线按钮禁用、实时来源核验防重复、WoS 首次导入和重复导入提示、详情 WoS 展示、JSON 与 Markdown 下载均通过。")
+table(
+    ["验证类别", "已记录证据", "不应外推的结论"],
+    [
+        ["静态与构建", "typecheck、lint、build、diff-check 通过", "不等于所有浏览器交互和第三方服务永久稳定"],
+        ["离线行为", "缓存命中、无缓存规则降级、禁用外部按钮", "不等于实时外部服务可用"],
+        ["证据导出", "JSON schemaVersion 2.0、Markdown 与四个核对链接", "不等于第三方链接长期不变"],
+        ["WoS 本地导入", "DOI 优先、标题兜底、重复文件 409、最小字段保存", "不等于覆盖全部 WoS 记录或拥有 WoS API 权限"],
+    ],
+    [2.7, 7.7, 6.2],
+)
+caption("表 4-4　验证事实与结论边界")
+
+h2("4.5　演进链如何可复核")
+para("Git 历史共有 79 个提交，近期提交按功能与验证拆分，例如 OpenAlex 主检索、论文证据筛选、WoS RIS 本地导入、可审计导出、质量门禁和人工验收记录。Prompt 索引记录目标、上下文、产出和决策；精选原始对话快照补足至少三条“需求 - 修改 - Bug 排查 - 验收”链路。")
+table(
+    ["材料", "内容", "回答的问题"],
+    [
+        ["Git log", "细粒度提交和变更差异", "功能按什么顺序落地，哪些文件被改动"],
+        ["prompts/log.md", "Prompt 目标、上下文、产出和决策索引", "人如何表达并调整意图"],
+        ["replay/", "模块合同、步骤、验证与踩坑", "如何在不读源码时按模块重建"],
+        ["evidence/对话快照", "折半、LLM、Next 构建问题的原始链路", "真实交互是否包含修复过程"],
+        ["项目中控", "当前决策、已知问题、人工验收结果", "当前版本的能力边界是什么"],
+    ],
+    [3.1, 6.9, 6.6],
+)
+caption("表 4-5　演进证据地图")
+
+h1("5　工程质量、安全边界与局限")
+h2("5.1　输入、异步和失败处理")
+table(
+    ["风险点", "工程约束", "用户可见行为"],
+    [
+        ["外部服务失败", "失败不写成功快照；可重试；模型走规则降级", "显示失败或降级原因，主流程可继续"],
+        ["重复请求", "抓取与核验批次受上限控制；按钮 loading 时禁用", "不产生无限请求或重复提交"],
+        ["过期响应", "折半 AI 归纳用请求序号丢弃旧结果", "切换模式或推进轮次后不展示旧摘要"],
+        ["来源歧义", "只接受精确匹配；双源冲突不自动选边", "明确标记待人工核对"],
+        ["RIS 文件", "限制上传大小，按哈希识别重复文件，仅持久化最小字段", "重复导入有提示，原始文件不保存"],
+    ],
+    [2.7, 7.3, 6.6],
+)
+caption("表 5-1　鲁棒性处理")
+
+h2("5.2　安全与隐私边界")
+bullets([
+    "密钥只从本机 .env 读取；仓库仅提供 .env.example，提交与录屏前单独扫描敏感信息。",
+    "真实本地数据库、原始 RIS、账号、Cookie 和密钥不进入公开仓库或导出文件。",
+    "WoS 只支持用户主动导出的本地 RIS；系统不接管登录，也不使用未授权 API。",
+    "LetPub 是第三方展示数据，不等同 Clarivate 官方认证；页面与导出保留人工核对入口。",
+    "离线模式禁止外部检索、来源补全和指标抓取，但可以展示或导入本地 WoS 证据。",
+])
+
+h2("5.3　当前局限")
+table(
+    ["限制", "原因与处理方式"],
+    [
+        ["单用户本地工具", "当前没有账号、协作和权限系统，避免在核心研究筛选闭环外扩大范围。"],
+        ["实时源依赖网络", "OpenAlex、Crossref、LetPub、arXiv 和模型服务可能超时或限流；离线提供固定数据、快照和规则路径。"],
+        ["第三方指标覆盖有限", "LetPub 页面结构、公开访问和期刊覆盖可能变化；不精确匹配时仅保留核对入口。"],
+        ["WoS 覆盖由导入决定", "未关联只代表当前本地未导入可严格匹配的记录，不是质量结论。"],
+        ["模型文本不逐字固定", "实时调用可能变化；完全一致的演示与复核使用 replay 缓存或确定性规则。"],
+    ],
+    [3.4, 13.2],
+)
+caption("表 5-2　已知局限与诚实表达")
+
+h2("5.4　结论")
+para("海洲的重点不是让 AI 无边界地生成更多代码，而是让人可以持续控制 AI 的生成过程，并用可审计的架构和可复核的证据证明结果。意图控制通过合同、上下文分层、验收和停止线实现；架构控制通过单向分层、唯一模型入口、确定性状态机和最小权限数据链实现；可复现性通过固定输入、缓存回放、规则降级、细粒度提交、过程证据和人工验收共同支撑。")
+
+h1("附录 A　关键接口与模块职责")
+table(
+    ["路径或模块", "职责", "关键约束"],
+    [
+        ["/api/fetch-papers", "OpenAlex 正式论文抓取", "实时写快照；离线只读快照；规范化标题去重"],
+        ["/api/fetch-arxiv", "arXiv 预印本补充", "正确编码查询；仅作为预印本补充"],
+        ["/api/enrich", "Crossref/OpenAlex/LetPub 来源与指标核验", "精确匹配；失败可重试；期刊会议规则分离"],
+        ["/api/score、/api/chat", "相关性评分与助手控制", "统一经过 lib/llm.ts；来源可见"],
+        ["/api/halving", "折半状态机与 AI 半区归纳", "确定性分组；过期响应不覆盖"],
+        ["/api/wos/import", "WoS RIS 本地证据导入", "DOI 优先；原始 RIS 不保存"],
+        ["/api/export", "JSON/Markdown 可审计阅读清单", "不导出密钥或原始 RIS"],
+        ["lib/publication-evidence.ts", "统一推导论文证据状态", "期刊、会议、预印本、冲突和 WoS 规则集中处理"],
+        ["lib/llm.ts", "唯一 LLM 入口", "实时、回放、缓存、超时、解析和规则降级统一管理"],
+        ["lib/wos.ts", "RIS 解析、DOI 标准化、WoS 检索链接", "只解析最小字段；不推断收录索引"],
+    ],
+    [3.7, 6.1, 6.8],
+)
+caption("表 A-1　关键接口与领域模块")
+
+h1("附录 B　证据地图与人工验收")
+table(
+    ["要证明的事项", "仓库证据", "人工验收要点"],
+    [
+        ["Prompt 与 AI 修复过程真实", "prompts/log.md；evidence/对话快照三条链", "检查目标、修改、错误和验证顺序"],
+        ["离线不访问外部服务", "useMode、接口模式守卫、项目中控记录", "离线后确认抓取/核验按钮禁用"],
+        ["来源核验不猜测", "publication-evidence、enrich、详情状态", "检查冲突、待核验、会议与期刊是否区分"],
+        ["WoS 最小权限导入", "wos 模块、导入路由、项目中控记录", "首次导入、重复拦截、详情证据、WoS 链接"],
+        ["导出可审计", "export 路由、知识库页面、项目中控记录", "检查字段、链接和敏感信息缺失"],
+        ["生产构建正确", "Git 提交、构建记录、Next 16 本地文档", "串行运行 typecheck、lint、build、diff-check"],
+    ],
+    [3.3, 6.3, 7.0],
+)
+caption("表 B-1　证据与人工验收对应")
+
+h1("附录 C　提交前检查清单")
+bullets([
+    "文档与当前功能一致：OpenAlex 主检索、arXiv 补充、双源核验、LetPub 展示、WoS RIS 本地证据、离线/实时边界。",
+    "README、技术文档、演示脚本只使用当前已验证事实；所有未保证项按局限说明。",
+    "演示录屏展示至少三条完整 Prompt 链中的一条，保留 AI 修改建议与修复过程，不补造对话。",
+    "公开仓库扫描 .env、密钥、真实数据库、RIS 原件、Cookie、账号和录屏画面中的敏感内容。",
+    "串行执行 npm run typecheck、npm run lint、npm run build、git diff --check；记录真实输出。",
+    "确认 git status 不含意外文件；预存未跟踪 NUL 不读取、不删除、不提交。",
+])
+
+p = doc.add_paragraph()
+p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+p.paragraph_format.space_before = Pt(12)
+font(p.add_run("- 文档完 -"), SERIF, 9.5, color="888888")
+
+page_number(section.footer.paragraphs[0])
+doc.core_properties.title = "海洲 技术文档"
+doc.core_properties.author = "海洲项目组"
+doc.core_properties.subject = "意图控制策略、架构设计与可复现性论证"
+doc.save("docs/海洲-技术文档.docx")
+print("saved docs/海洲-技术文档.docx")
