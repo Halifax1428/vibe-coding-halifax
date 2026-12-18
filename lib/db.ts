@@ -166,7 +166,6 @@ function migrate(db: DatabaseSync) {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __paperdailyDb: DatabaseSync | undefined;
 }
 

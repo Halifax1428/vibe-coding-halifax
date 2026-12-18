@@ -81,9 +81,7 @@ export async function GET() {
     }
 
     // 探索推荐：20% 那条通道（docs/04 方案 D），与折半互不污染
-    const inbox = loadPapers().filter((p) => {
-      return true;
-    });
+    const inbox = loadPapers();
     const exploration = pickExploration(
       inbox.map((p) => ({ item: p, text: `${p.title} ${p.abstract}` })),
       tags,

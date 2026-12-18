@@ -19,23 +19,42 @@ export default function KnowledgePage() {
   const [showDropped, setShowDropped] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const fetchPapers = useCallback(async (): Promise<Paper[]> => {
+    const res = await fetch("/api/papers");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body.papers ?? [];
+  }, []);
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/papers");
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setPapers(body.papers ?? []);
+      setPapers(await fetchPapers());
       setError(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchPapers]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    void fetchPapers()
+      .then((papers) => {
+        if (!active) return;
+        setPapers(papers);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchPapers]);
 
   useEffect(() => {
     if (!toast) return;

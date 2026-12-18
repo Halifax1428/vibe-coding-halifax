@@ -63,42 +63,60 @@ export default function HalvingPage() {
   const [outgoing, setOutgoing] = useState<"A" | "B" | null>(null);
 
   const [mode] = useMode();
-  const [summaries, setSummaries] = useState<Summaries>(null);
+  const [summaryState, setSummaryState] = useState<{ mode: typeof mode; value: Summaries } | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const summaries = summaryState?.mode === mode ? summaryState.value : null;
 
   // 请求代号：任何会使在途 summarize 结果失效的动作都递增它。
   // 旧请求返回时若代号对不上，就丢弃结果，避免过期摘要覆盖当前模式/轮次。
   const seqRef = useRef(0);
 
-  // 切换 live/replay 后，在途结果的来源已失效：递增代号 + 清空，等待重新归纳
   useEffect(() => {
     seqRef.current += 1;
-    setSummaries(null);
   }, [mode]);
+
+  const fetchState = useCallback(async (): Promise<State> => {
+    const res = await fetch("/api/halving");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body as State;
+  }, []);
 
   const load = useCallback(async () => {
     // 状态重取意味着当前轮次可能已变化，作废在途的 summarize
     seqRef.current += 1;
-    setSummaries(null);
+    setSummaryState(null);
     try {
-      const res = await fetch("/api/halving");
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setState(body);
+      setState(await fetchState());
       setError(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [fetchState]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    void fetchState()
+      .then((body) => {
+        if (!active) return;
+        seqRef.current += 1;
+        setSummaryState(null);
+        setState(body);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchState]);
 
   async function summarize() {
     if (summarizing) return;
     const seq = ++seqRef.current; // 本次请求的代号
+    const requestMode = mode;
     setSummarizing(true);
     setSummaryError(null);
     try {
@@ -109,10 +127,10 @@ export default function HalvingPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      if (seq !== seqRef.current) return; // 过期请求，丢弃结果
-      setSummaries(body as Summaries);
+      if (seq !== seqRef.current || requestMode !== mode) return; // 过期请求，丢弃结果
+      setSummaryState({ mode: requestMode, value: body as Summaries });
     } catch (e: unknown) {
-      if (seq !== seqRef.current) return; // 过期请求，丢弃错误提示
+      if (seq !== seqRef.current || requestMode !== mode) return; // 过期请求，丢弃错误提示
       setSummaryError(e instanceof Error ? e.message : String(e));
     } finally {
       setSummarizing(false);
@@ -124,7 +142,7 @@ export default function HalvingPage() {
     setBusy(true);
     setOutgoing(side);
     seqRef.current += 1;
-    setSummaries(null);
+    setSummaryState(null);
     try {
       // 让"淘汰"看得见：动画 200ms 后再发请求
       await new Promise((r) => setTimeout(r, 200));
@@ -149,7 +167,7 @@ export default function HalvingPage() {
     if (busy || !state?.started) return;
     setBusy(true);
     seqRef.current += 1;
-    setSummaries(null);
+    setSummaryState(null);
     try {
       const res = await fetch("/api/halving", {
         method: "POST",

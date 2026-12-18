@@ -47,11 +47,16 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const fetchProfile = useCallback(async (): Promise<ProfileData> => {
+    const res = await fetch("/api/profile");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body as ProfileData;
+  }, []);
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/profile");
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      const body = await fetchProfile();
       setData(body);
       setTags(body.tags ?? []);
       setError(null);
@@ -60,11 +65,27 @@ export default function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchProfile]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    void fetchProfile()
+      .then((body) => {
+        if (!active) return;
+        setData(body);
+        setTags(body.tags ?? []);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchProfile]);
 
   useEffect(() => {
     if (!toast) return;

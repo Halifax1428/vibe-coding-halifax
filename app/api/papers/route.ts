@@ -130,8 +130,6 @@ export async function GET() {
       const wos = wosByPaperId.get(r.id);
       const crossrefVenue =
         crossref?.titleMatched && typeof crossref.venue === "string" ? crossref.venue : null;
-      const openalexVenue =
-        openalex?.titleMatched && typeof openalex.venue === "string" ? openalex.venue : null;
       const evidence = derivePublicationEvidence({
         source: r.source,
         storedVenue: r.venue,
