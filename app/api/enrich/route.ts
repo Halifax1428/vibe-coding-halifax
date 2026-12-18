@@ -66,6 +66,7 @@ export async function POST(request: Request) {
         noVenue: 0,
         conflicts: 0,
         failed: 0,
+        failedSources: 0,
         remaining: 0,
         hasMore: false,
         note: "离线模式不发外部请求，来源核验已跳过（已有 venue 的数据仍会显示）",
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
     let noVenue = 0;
     let conflicts = 0;
     let failed = 0;
+    let failedSources = 0;
 
     for (const row of rows) {
       const queryHash = createHash("sha256").update(row.title).digest("hex");
@@ -123,7 +125,8 @@ export async function POST(request: Request) {
         openAlexResult.status === "fulfilled" ? openAlexResult.value : null;
       if (crossrefResult.status === "rejected" || openAlexResult.status === "rejected") {
         rowFailed = true;
-        failed += 1;
+        failedSources += Number(crossrefResult.status === "rejected");
+        failedSources += Number(openAlexResult.status === "rejected");
       }
 
       try {
@@ -172,7 +175,7 @@ export async function POST(request: Request) {
               snapshotBySourceAndHash.set(letpubKey, snapshot);
             } catch {
               rowFailed = true;
-              failed += 1;
+              failedSources += 1;
             }
           } else {
             const snapshot = {
@@ -228,6 +231,7 @@ export async function POST(request: Request) {
       } catch {
         if (!rowFailed) failed += 1;
       }
+      if (rowFailed) failed += 1;
     }
 
     return NextResponse.json({
@@ -239,6 +243,7 @@ export async function POST(request: Request) {
       noVenue,
       conflicts,
       failed,
+      failedSources,
       remaining: allRows.filter((row) => {
         if (requestedIdSet.size > 0 && !requestedIdSet.has(row.id)) return false;
         return needsEnrichment(row, snapshotBySourceAndHash);

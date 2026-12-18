@@ -94,6 +94,14 @@ interface ApiData {
   papers: Paper[];
 }
 
+function enrichmentFailureText(failed: number, failedSources: number): string {
+  if (!failed) return "";
+  if (failedSources) {
+    return `${failed} 篇论文失败（${failedSources} 次来源调用失败，可重试）`;
+  }
+  return `${failed} 篇论文处理失败，可重试`;
+}
+
 const STATUS_STYLE: Record<string, string> = {
   inbox: "bg-zinc-100 text-zinc-700 ring-zinc-500/25",
   shortlisted: "bg-sky-50 text-sky-700 ring-sky-200",
@@ -208,7 +216,7 @@ export default function PapersPage() {
         const enrichment = await runEnrichmentQueue(body.addedIds, 6);
         enrichmentNote =
           enrichment.checked > 0
-            ? `；已核验新增论文 ${enrichment.checked} 篇${enrichment.remaining ? `，剩余 ${enrichment.remaining} 篇待继续` : ""}${enrichment.failed ? `，${enrichment.failed} 篇失败可重试` : ""}`
+            ? `；已尝试核验新增论文 ${enrichment.checked} 篇${enrichment.remaining ? `，剩余 ${enrichment.remaining} 篇待继续` : ""}${enrichmentFailureText(enrichment.failed, enrichment.failedSources) ? `，${enrichmentFailureText(enrichment.failed, enrichment.failedSources)}` : ""}`
             : "";
       }
       setToast(
@@ -229,6 +237,7 @@ export default function PapersPage() {
   async function runEnrichmentQueue(paperIds: number[] | undefined, maxBatches: number) {
     let checked = 0;
     let failed = 0;
+    let failedSources = 0;
     let remaining = 0;
     for (let batch = 0; batch < maxBatches; batch += 1) {
       const res = await fetch("/api/enrich", {
@@ -240,10 +249,11 @@ export default function PapersPage() {
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       checked += body.checked ?? 0;
       failed += body.failed ?? 0;
+      failedSources += body.failedSources ?? 0;
       remaining = body.remaining ?? 0;
       if (!body.hasMore || !body.checked || body.failed === body.checked) break;
     }
-    return { checked, failed, remaining };
+    return { checked, failed, failedSources, remaining };
   }
 
   async function enrich() {
@@ -254,7 +264,7 @@ export default function PapersPage() {
       setToast(
         body.checked === 0
           ? "没有待核验论文；可继续抓取新论文"
-          : `已连续核验 ${body.checked} 篇${body.remaining ? `，仍有 ${body.remaining} 篇可继续` : ""}${body.failed ? `；${body.failed} 篇网络失败可重试` : ""}`,
+          : `已尝试核验 ${body.checked} 篇${body.remaining ? `，仍有 ${body.remaining} 篇可继续` : ""}${enrichmentFailureText(body.failed, body.failedSources) ? `；${enrichmentFailureText(body.failed, body.failedSources)}` : ""}`,
       );
       const listRes = await fetch("/api/papers");
       const listBody = await listRes.json();
